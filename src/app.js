@@ -103,9 +103,22 @@ function createApp(options = {}) {
   app.use('/api/udhar', requireAuth, udharRoutes);
   app.use('/api/ai', requireAuth, aiRoutes);
 
-  // Static frontend assets
+  // Static frontend assets (keep manifest & service worker always fresh)
   const publicDir = path.resolve(__dirname, '../public');
-  app.use(express.static(publicDir, { index: false }));
+  app.use(
+    express.static(publicDir, {
+      index: false,
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('sw.js')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Service-Worker-Allowed', '/');
+        } else if (filePath.endsWith('manifest.json')) {
+          res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        }
+      },
+    })
+  );
 
   app.get('/dashboard', (req, res) => {
     res.sendFile(path.join(publicDir, 'dashboard.html'));
