@@ -130,9 +130,37 @@ const VIEW_HEADERS = {
   profile: ['Profile & Security', 'Manage your profile, password, and account data.'],
 };
 
+function syncCoachViewport() {
+  const isCoach = document.body.classList.contains('coach-fullscreen');
+  const root = document.documentElement;
+  if (!isCoach || window.innerWidth > 860) {
+    root.style.removeProperty('--vvh');
+    root.style.removeProperty('--vvt');
+    document.body.classList.remove('keyboard-open');
+    return;
+  }
+
+  const vv = window.visualViewport;
+  const visibleHeight = vv ? Math.round(vv.height) : window.innerHeight;
+  const offsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+
+  root.style.setProperty('--vvh', `${visibleHeight}px`);
+  root.style.setProperty('--vvt', `${offsetTop}px`);
+
+  // Detect virtual keyboard open (significant height drop vs layout viewport)
+  const keyboardOpen = window.innerHeight - visibleHeight > 120;
+  document.body.classList.toggle('keyboard-open', keyboardOpen);
+
+  if (keyboardOpen) {
+    const msgs = document.getElementById('aiMessages');
+    if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  }
+}
+
 function switchView(viewName) {
   state.currentView = viewName;
   document.body.classList.toggle('coach-fullscreen', viewName === 'coach');
+  syncCoachViewport();
   document.querySelectorAll('.view-section').forEach((sec) => sec.classList.add('hidden'));
   document.getElementById(`view-${viewName}`)?.classList.remove('hidden');
 
@@ -1847,6 +1875,24 @@ document.getElementById('aiChatForm').addEventListener('submit', async (e) => {
   if (!msg) return;
   await sendAiMessage(msg);
 });
+
+const aiMessageInputEl = document.getElementById('aiMessageInput');
+aiMessageInputEl.addEventListener('focus', () => {
+  setTimeout(() => {
+    syncCoachViewport();
+    const msgs = document.getElementById('aiMessages');
+    if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  }, 120);
+});
+aiMessageInputEl.addEventListener('blur', () => {
+  setTimeout(syncCoachViewport, 120);
+});
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncCoachViewport);
+  window.visualViewport.addEventListener('scroll', syncCoachViewport);
+}
+window.addEventListener('resize', syncCoachViewport);
 
 document.querySelectorAll('.prompt-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
