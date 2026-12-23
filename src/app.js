@@ -1,0 +1,95 @@
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+
+const { getEnv } = require('./config/env');
+const { requireAuth } = require('./middleware/auth');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+
+const configRoutes = require('./routes/configRoutes');
+const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const goalRoutes = require('./routes/goalRoutes');
+const taskRoutes = require('./routes/taskRoutes');
+const progressRoutes = require('./routes/progressRoutes');
+const reminderRoutes = require('./routes/reminderRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+const dashboardRoutes = require('./routes/dashboardRoutes');
+
+function createApp(options = {}) {
+  const app = express();
+  const env = getEnv();
+
+  if (options.aiClientOverride) {
+    app.locals.aiClientOverride = options.aiClientOverride;
+  }
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", 'https://cdn.jsdelivr.net'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'https:', 'http:'],
+          connectSrc: ["'self'"],
+          frameSrc: ["'self'"],
+        },
+      },
+    })
+  );
+
+  app.use(
+    cors({
+      origin: env.clientOrigin || true,
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '1mb' }));
+
+  if (!options.disableRateLimit) {
+    const apiLimiter = rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 500,
+      standardHeaders: true,
+      legacyHeaders: false,
+    });
+    app.use('/api/', apiLimiter);
+  }
+
+  // Public health, config & auth routes
+  app.use('/api', configRoutes);
+  app.use('/api/auth', authRoutes);
+
+  // Protected API routes (unique username + password session required)
+  app.use('/api/dashboard', requireAuth, dashboardRoutes);
+  app.use('/api/users', requireAuth, userRoutes);
+  app.use('/api/goals', requireAuth, goalRoutes);
+  app.use('/api/tasks', requireAuth, taskRoutes);
+  app.use('/api/progress', requireAuth, progressRoutes);
+  app.use('/api/reminders', requireAuth, reminderRoutes);
+  app.use('/api/ai', requireAuth, aiRoutes);
+
+  // Static frontend assets
+  const publicDir = path.resolve(__dirname, '../public');
+  app.use(express.static(publicDir, { index: false }));
+
+  app.get('/dashboard', (req, res) => {
+    res.sendFile(path.join(publicDir, 'dashboard.html'));
+  });
+
+  app.get('/', (req, res) => {
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+module.exports = { createApp };

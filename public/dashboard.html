@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — GoalMate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="modal-backdrop" style="background: var(--bg-page); z-index: 120;">
+    <div style="text-align: center;">
+      <div class="brand-icon" style="margin: 0 auto 14px; width: 52px; height: 52px; font-size: 1.4rem;">G</div>
+      <h3 style="margin-bottom: 6px;">Loading GoalMate...</h3>
+      <p style="color: var(--text-muted); margin: 0; font-size: 0.9rem;">Verifying your session</p>
+    </div>
+  </div>
+
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <a href="/dashboard" class="brand-mark">
+          <div class="brand-icon">G</div>
+          <div class="brand-text">
+            <span class="brand-name">GoalMate</span>
+            <span class="brand-tagline">Dream It. Plan It. Achieve It.</span>
+          </div>
+        </a>
+      </div>
+
+      <nav class="nav-list" aria-label="Main navigation">
+        <button type="button" class="nav-item active" data-view="overview">
+          <span class="nav-icon">🏠</span> Overview
+        </button>
+        <button type="button" class="nav-item" data-view="goals">
+          <span class="nav-icon">🎯</span> Goals
+        </button>
+        <button type="button" class="nav-item" data-view="tasks">
+          <span class="nav-icon">✅</span> Daily Tasks
+        </button>
+        <button type="button" class="nav-item" data-view="analytics">
+          <span class="nav-icon">📊</span> Progress Analytics
+        </button>
+        <button type="button" class="nav-item" data-view="coach">
+          <span class="nav-icon">🤖</span> AI Motivation Coach
+        </button>
+        <button type="button" class="nav-item" data-view="reminders">
+          <span class="nav-icon">🔔</span> Reminders
+        </button>
+        <button type="button" class="nav-item" data-view="profile">
+          <span class="nav-icon">👤</span> Profile
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div class="avatar-circle" id="sidebarAvatar">G</div>
+          <div class="user-chip-info">
+            <div class="user-chip-name" id="sidebarUserName">Loading...</div>
+            <div class="user-chip-email" id="sidebarUserEmail">...</div>
+          </div>
+        </div>
+        <button type="button" id="logoutBtn" class="btn btn-secondary btn-block btn-sm">
+          Log Out
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Open menu">☰</button>
+          <div class="topbar-title">
+            <h1 id="viewHeading">Welcome back</h1>
+            <p id="viewSubheading">Stay consistent and turn today's steps into achievements.</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="notifStatusBtn" class="btn btn-secondary btn-sm">
+            🔔 Enable Alerts
+          </button>
+          <button type="button" id="quickAddGoalBtn" class="btn btn-primary btn-sm">
+            + New Goal
+          </button>
+        </div>
+      </header>
+
+      <main class="content-container">
+        <!-- ==================== OVERVIEW VIEW ==================== -->
+        <section id="view-overview" class="view-section">
+          <div class="quote-banner">
+            <div>
+              <span class="quote-tag" id="quoteTag">DAILY MOTIVATION</span>
+              <p class="quote-text" id="quoteText">Loading today's inspiration...</p>
+              <span class="quote-author" id="quoteAuthor"></span>
+            </div>
+            <button type="button" id="refreshQuoteBtn" class="btn btn-secondary btn-sm">
+              ↻ New Quote
+            </button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card kpi-indigo">
+              <div class="kpi-label">Active Goals</div>
+              <div class="kpi-value" id="kpiActiveGoals">0</div>
+              <div class="kpi-sub" id="kpiGoalsSub">0 completed overall</div>
+            </div>
+            <div class="kpi-card kpi-emerald">
+              <div class="kpi-label">Tasks Completed</div>
+              <div class="kpi-value" id="kpiCompletedTasks">0</div>
+              <div class="kpi-sub" id="kpiTasksSub">0% completion rate</div>
+            </div>
+            <div class="kpi-card kpi-amber">
+              <div class="kpi-label">Overall Progress</div>
+              <div class="kpi-value" id="kpiOverallProgress">0%</div>
+              <div class="kpi-sub">Across all tracked goals</div>
+            </div>
+            <div class="kpi-card kpi-pink">
+              <div class="kpi-label">Consistency Streak</div>
+              <div class="kpi-value" id="kpiStreakDays">0d</div>
+              <div class="kpi-sub">Consecutive active days</div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Today &amp; Upcoming Focus Tasks</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="tasks">
+                  Manage All →
+                </button>
+              </div>
+              <div id="overviewTasksList" class="task-list"></div>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Quick AI Motivation Boost</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="coach">
+                  Open Coach →
+                </button>
+              </div>
+              <p style="font-size: 0.88rem; color: var(--text-secondary); margin: 0 0 12px;">
+                Need an energy reset? Get personalized encouragement based on your real goals and tasks.
+              </p>
+              <button type="button" id="quickBoostBtn" class="btn btn-primary btn-block" style="margin-bottom: 14px;">
+                ✨ Motivate Me Now
+              </button>
+              <div
+                id="quickBoostOutput"
+                style="padding: 14px; border-radius: 14px; background: #f8faff; border: 1px solid var(--border-color); font-size: 0.88rem; color: var(--text-secondary); white-space: pre-wrap; min-height: 110px;"
+              >
+                Tap "Motivate Me Now" for a personalized Groq AI check-in.
+              </div>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Weekly Task Momentum</h3>
+                <span style="font-size: 0.8rem; color: var(--text-muted)">Last 7 days</span>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="overviewWeeklyChart"></canvas>
+              </div>
+            </div>
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Active Reminders</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto-view="reminders">
+                  Manage →
+                </button>
+              </div>
+              <div id="overviewRemindersList" class="task-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== GOALS VIEW ==================== -->
+        <section id="view-goals" class="view-section hidden">
+          <div class="toolbar">
+            <div class="filter-group">
+              <input
+                type="search"
+                id="goalSearchInput"
+                class="form-control filter-search"
+                placeholder="Search goals..."
+              />
+              <select id="goalStatusFilter" class="form-control filter-select">
+                <option value="">All Statuses</option>
+                <option value="not_started">Not Started</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+                <option value="paused">Paused</option>
+              </select>
+              <select id="goalCategoryFilter" class="form-control filter-select">
+                <option value="">All Categories</option>
+                <option value="Career">Career</option>
+                <option value="Health">Health</option>
+                <option value="Education">Education</option>
+                <option value="Finance">Finance</option>
+                <option value="Personal">Personal</option>
+                <option value="Fitness">Fitness</option>
+                <option value="Creative">Creative</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <button type="button" id="addGoalBtn" class="btn btn-primary">+ Create Goal</button>
+          </div>
+          <div id="goalsGrid" class="goals-grid"></div>
+        </section>
+
+        <!-- ==================== TASKS VIEW ==================== -->
+        <section id="view-tasks" class="view-section hidden">
+          <div class="toolbar">
+            <div class="filter-group">
+              <select id="taskDueFilter" class="form-control filter-select">
+                <option value="all">All Tasks</option>
+                <option value="today">Due Today</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="overdue">Overdue</option>
+              </select>
+              <select id="taskGoalFilter" class="form-control filter-select">
+                <option value="">All Goals</option>
+              </select>
+              <select id="taskCompletedFilter" class="form-control filter-select">
+                <option value="">All States</option>
+                <option value="false">Pending Only</option>
+                <option value="true">Completed Only</option>
+              </select>
+            </div>
+            <button type="button" id="addTaskBtn" class="btn btn-primary">+ Add Daily Task</button>
+          </div>
+          <div class="surface-card">
+            <div id="tasksList" class="task-list"></div>
+          </div>
+        </section>
+
+        <!-- ==================== ANALYTICS VIEW ==================== -->
+        <section id="view-analytics" class="view-section hidden">
+          <div class="charts-grid" style="margin-bottom: 20px;">
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Weekly Tasks (Completed vs Scheduled)</h3>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="analyticsWeeklyChart"></canvas>
+              </div>
+            </div>
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Monthly Consistency Rate (%)</h3>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="analyticsMonthlyChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Goal Progress by Category</h3>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="analyticsCategoryChart"></canvas>
+              </div>
+            </div>
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Goal Progress Breakdown</h3>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Goal</th>
+                      <th>Tasks</th>
+                      <th>Completion</th>
+                    </tr>
+                  </thead>
+                  <tbody id="progressTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== AI COACH VIEW ==================== -->
+        <section id="view-coach" class="view-section hidden">
+          <div class="surface-card ai-chat-card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">GoalMate AI Motivation Assistant</h3>
+                <span style="font-size: 0.8rem; color: var(--text-muted)">
+                  Powered by Groq API • Personalized with your live goals &amp; progress
+                </span>
+              </div>
+              <button type="button" id="clearChatBtn" class="btn btn-secondary btn-sm">
+                Clear History
+              </button>
+            </div>
+
+            <div id="aiMessages" class="ai-messages"></div>
+
+            <div class="prompt-chips">
+              <button type="button" class="prompt-chip" data-prompt="Give me a high-energy motivational boost based on my current goals!">
+                ⚡ Quick Pep Talk
+              </button>
+              <button type="button" class="prompt-chip" data-prompt="Which pending tasks should I focus on first today?">
+                🎯 Prioritize Today
+              </button>
+              <button type="button" class="prompt-chip" data-prompt="Help me overcome procrastination and build a 3-day consistency plan.">
+                🔥 Beat Procrastination
+              </button>
+            </div>
+
+            <form id="aiChatForm" class="ai-input-row">
+              <input
+                type="text"
+                id="aiMessageInput"
+                class="form-control"
+                placeholder="Ask GoalMate AI for motivation, habit advice, or a step-by-step plan..."
+                required
+              />
+              <button type="submit" id="aiSendBtn" class="btn btn-primary">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- ==================== REMINDERS VIEW ==================== -->
+        <section id="view-reminders" class="view-section hidden">
+          <div class="alert-banner alert-info notif-banner">
+            <div>
+              <strong>Browser Notifications:</strong>
+              <span id="notifPermissionText">Checking permission status...</span>
+            </div>
+            <div class="notif-banner-actions">
+              <button type="button" id="requestNotifBtn" class="btn btn-primary btn-sm">
+                Allow Notifications
+              </button>
+              <button type="button" id="testNotifBtn" class="btn btn-secondary btn-sm">
+                Send Test Alert
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <h3 class="card-title">Your Scheduled Reminders</h3>
+            <button type="button" id="addReminderBtn" class="btn btn-primary">+ New Reminder</button>
+          </div>
+
+          <div id="remindersList" class="task-list"></div>
+        </section>
+
+        <!-- ==================== PROFILE VIEW ==================== -->
+        <section id="view-profile" class="view-section hidden">
+          <div class="dashboard-grid">
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Profile Settings</h3>
+                <span class="badge badge-completed" id="profileUsernameBadge">Signed In</span>
+              </div>
+              <form id="profileForm">
+                <div class="profile-identity">
+                  <div class="avatar-circle" id="profileAvatarPreview" style="width: 64px; height: 64px; font-size: 1.5rem;">
+                    G
+                  </div>
+                  <div class="profile-identity-text">
+                    <div id="profileDisplayEmail" style="font-weight: 700;"></div>
+                    <div id="profileJoinedDate" style="font-size: 0.82rem; color: var(--text-muted);"></div>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="profileNameInput">Full Name</label>
+                  <input type="text" id="profileNameInput" class="form-control" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="profileImageInput">Profile Image URL</label>
+                  <input
+                    type="url"
+                    id="profileImageInput"
+                    class="form-control"
+                    placeholder="https://example.com/avatar.jpg"
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="profileBioInput">Personal Mantra / Bio</label>
+                  <textarea
+                    id="profileBioInput"
+                    class="form-control"
+                    rows="3"
+                    placeholder="What drives you every day?"
+                  ></textarea>
+                </div>
+                <button type="submit" id="saveProfileBtn" class="btn btn-primary">
+                  Save Profile Changes
+                </button>
+              </form>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-header">
+                <h3 class="card-title">Account Security</h3>
+              </div>
+              <p style="font-size: 0.88rem; color: var(--text-secondary); margin: 0 0 16px;">
+                Signed in with your unique username and securely hashed password (scrypt).
+              </p>
+              <form id="changePasswordForm" style="margin-bottom: 16px;">
+                <div class="form-group">
+                  <label class="form-label" for="currentPasswordInput">Current Password</label>
+                  <input
+                    type="password"
+                    id="currentPasswordInput"
+                    class="form-control"
+                    autocomplete="current-password"
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="newPasswordInput">New Password</label>
+                  <input
+                    type="password"
+                    id="newPasswordInput"
+                    class="form-control"
+                    placeholder="At least 6 characters"
+                    minlength="6"
+                    autocomplete="new-password"
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="confirmNewPasswordInput">Confirm New Password</label>
+                  <input
+                    type="password"
+                    id="confirmNewPasswordInput"
+                    class="form-control"
+                    minlength="6"
+                    autocomplete="new-password"
+                    required
+                  />
+                </div>
+                <button type="submit" id="changePasswordBtn" class="btn btn-primary btn-block">
+                  Update Password
+                </button>
+              </form>
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button type="button" id="profileLogoutBtn" class="btn btn-secondary">
+                  Log Out of Session
+                </button>
+                <hr style="border: none; border-top: 1px solid var(--border-color); margin: 8px 0;" />
+                <button type="button" id="deleteAccountBtn" class="btn btn-danger">
+                  Delete Account &amp; All Data
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Goal Modal -->
+  <div id="goalModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="goalModalTitle">Create New Goal</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="goalModal">✕</button>
+      </div>
+      <form id="goalForm">
+        <input type="hidden" id="goalIdInput" />
+        <div class="form-group">
+          <label class="form-label" for="goalTitleInput">Goal Title</label>
+          <input id="goalTitleInput" type="text" class="form-control" placeholder="e.g., Launch Portfolio Website" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="goalDescInput">Description</label>
+          <textarea id="goalDescInput" class="form-control" rows="3" placeholder="Why does this goal matter?"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="goalCategoryInput">Category</label>
+            <select id="goalCategoryInput" class="form-control">
+              <option value="Career">Career</option>
+              <option value="Health">Health</option>
+              <option value="Education">Education</option>
+              <option value="Finance">Finance</option>
+              <option value="Personal">Personal</option>
+              <option value="Fitness">Fitness</option>
+              <option value="Creative">Creative</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="goalPriorityInput">Priority</label>
+            <select id="goalPriorityInput" class="form-control">
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="goalDeadlineInput">Deadline</label>
+            <input id="goalDeadlineInput" type="date" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="goalStatusInput">Status</label>
+            <select id="goalStatusInput" class="form-control">
+              <option value="not_started">Not Started</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed">Completed</option>
+              <option value="paused">Paused</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="goalProgressInput">
+            Manual Progress (<span id="goalProgressVal">0</span>%)
+          </label>
+          <input id="goalProgressInput" type="range" min="0" max="100" value="0" />
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" class="btn btn-secondary" data-close-modal="goalModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Goal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Task Modal -->
+  <div id="taskModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="taskModalTitle">Add Daily Task</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="taskModal">✕</button>
+      </div>
+      <form id="taskForm">
+        <input type="hidden" id="taskIdInput" />
+        <div class="form-group">
+          <label class="form-label" for="taskTitleInput">Task Title</label>
+          <input id="taskTitleInput" type="text" class="form-control" placeholder="e.g., Complete UI wireframe" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="taskDescInput">Notes (optional)</label>
+          <textarea id="taskDescInput" class="form-control" rows="2" placeholder="Specific action steps"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="taskDueInput">Due Date</label>
+            <input id="taskDueInput" type="date" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="taskGoalSelect">Link to Goal (optional)</label>
+            <select id="taskGoalSelect" class="form-control">
+              <option value="">Standalone Daily Task</option>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" class="btn btn-secondary" data-close-modal="taskModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reminder Modal -->
+  <div id="reminderModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="reminderModalTitle">Schedule Reminder</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="reminderModal">✕</button>
+      </div>
+      <form id="reminderForm">
+        <input type="hidden" id="reminderIdInput" />
+        <div class="form-group">
+          <label class="form-label" for="reminderTitleInput">Reminder Title</label>
+          <input id="reminderTitleInput" type="text" class="form-control" placeholder="e.g., Evening Goal Review" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="reminderMsgInput">Motivation Message</label>
+          <textarea id="reminderMsgInput" class="form-control" rows="2" placeholder="Check off today's tasks and log progress!" required></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="reminderDateInput">Date</label>
+            <input id="reminderDateInput" type="date" class="form-control" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reminderTimeInput">Time</label>
+            <input id="reminderTimeInput" type="time" class="form-control" required />
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+          <button type="button" class="btn btn-secondary" data-close-modal="reminderModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Reminder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="/js/dashboard.js"></script>
+</body>
+</html>

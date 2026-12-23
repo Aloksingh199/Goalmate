@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GoalMate — Dream It. Plan It. Achieve It.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="auth-page">
+  <header class="landing-nav">
+    <a href="/" class="brand-mark">
+      <div class="brand-icon">G</div>
+      <div class="brand-text">
+        <span class="brand-name">GoalMate</span>
+        <span class="brand-tagline">Dream It. Plan It. Achieve It.</span>
+      </div>
+    </a>
+    <div id="navAuthStatus" class="hidden">
+      <a href="/dashboard" class="btn btn-primary btn-sm">Open Dashboard →</a>
+    </div>
+  </header>
+
+  <main class="landing-main">
+    <section>
+      <div class="hero-badge">✨ AI-Powered Goal Tracking &amp; Motivation</div>
+      <h1 class="hero-title">
+        Turn Bold Ambitions Into <span class="text-gradient">Daily Wins</span>.
+      </h1>
+      <p class="hero-subtitle">
+        GoalMate unites structured goal planning, daily task execution, visual progress analytics,
+        smart browser reminders, and personalized Groq AI coaching in one energizing workspace.
+      </p>
+
+      <div class="feature-grid">
+        <div class="feature-pill">
+          <div class="feature-icon kpi-indigo">🎯</div>
+          <div>
+            <h4>Smart Goal Tracking</h4>
+            <p>Prioritize deadlines, categories, and live auto-calculated progress.</p>
+          </div>
+        </div>
+        <div class="feature-pill">
+          <div class="feature-icon kpi-pink">🤖</div>
+          <div>
+            <h4>Groq AI Coach</h4>
+            <p>Context-aware motivation tailored to your active goals and streaks.</p>
+          </div>
+        </div>
+        <div class="feature-pill">
+          <div class="feature-icon kpi-emerald">📊</div>
+          <div>
+            <h4>Weekly &amp; Monthly Charts</h4>
+            <p>Interactive Chart.js insights that keep your consistency visible.</p>
+          </div>
+        </div>
+        <div class="feature-pill">
+          <div class="feature-icon kpi-amber">🔔</div>
+          <div>
+            <h4>Browser Reminders</h4>
+            <p>Custom alerts that nudge you at the exact moment that matters.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="auth-card">
+      <div id="authMessage" class="alert-banner hidden"></div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-tab="login">Sign In</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">Create Account</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm">
+        <div class="form-group">
+          <label class="form-label" for="loginUsername">Username</label>
+          <input
+            id="loginUsername"
+            type="text"
+            class="form-control"
+            placeholder="e.g., alex_morgan"
+            required
+            autocomplete="username"
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Password</label>
+          <input
+            id="loginPassword"
+            type="password"
+            class="form-control"
+            placeholder="Enter your password"
+            required
+            autocomplete="current-password"
+          />
+        </div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-block">
+          Sign In to GoalMate
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="hidden">
+        <div class="form-group">
+          <label class="form-label" for="registerName">Display Name</label>
+          <input
+            id="registerName"
+            type="text"
+            class="form-control"
+            placeholder="Alex Morgan"
+            autocomplete="name"
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="registerUsername">Unique Username</label>
+          <input
+            id="registerUsername"
+            type="text"
+            class="form-control"
+            placeholder="alex_morgan"
+            minlength="3"
+            maxlength="30"
+            pattern="[a-zA-Z0-9_.\-]+"
+            title="3-30 characters: letters, numbers, dots, underscores, or hyphens"
+            required
+            autocomplete="username"
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="registerPassword">Password</label>
+          <input
+            id="registerPassword"
+            type="password"
+            class="form-control"
+            placeholder="At least 6 characters"
+            minlength="6"
+            required
+            autocomplete="new-password"
+          />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="registerConfirmPassword">Confirm Password</label>
+          <input
+            id="registerConfirmPassword"
+            type="password"
+            class="form-control"
+            placeholder="Re-enter your password"
+            minlength="6"
+            required
+            autocomplete="new-password"
+          />
+        </div>
+        <button type="submit" id="registerSubmitBtn" class="btn btn-primary btn-block">
+          Create Account
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="/js/auth-page.js"></script>
+</body>
+</html>
