@@ -10,17 +10,16 @@ const router = express.Router();
 router.get('/', async (req, res, next) => {
   try {
     const userId = req.user._id;
-    const [goals, tasks, reminders, analytics] = await Promise.all([
+    const [goals, tasks, reminders] = await Promise.all([
       Goal.find({ userId }).sort({ createdAt: -1 }).lean(),
       Task.find({ userId })
         .populate('goalId', 'title category priority')
         .sort({ isCompleted: 1, dueDate: 1 })
         .lean(),
-      Reminder.find({ userId, isActive: true })
-        .sort({ reminderDate: 1, reminderTime: 1 })
-        .lean(),
-      buildAnalyticsSummary(userId),
+      Reminder.find({ userId }).sort({ reminderDate: 1, reminderTime: 1 }).lean(),
     ]);
+
+    const analytics = await buildAnalyticsSummary(userId, { goals, tasks });
 
     res.json({
       user: req.user,

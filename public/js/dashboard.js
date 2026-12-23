@@ -690,6 +690,14 @@ function renderChatHistory() {
   container.scrollTop = container.scrollHeight;
 }
 
+function debounce(fn, delayMs = 250) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delayMs);
+  };
+}
+
 // ==================== DATA LOADERS ====================
 async function refreshAllData() {
   const data = await api.getDashboard();
@@ -699,10 +707,6 @@ async function refreshAllData() {
   state.goals = data.goals;
   state.tasks = data.tasks;
   state.reminders = data.reminders;
-
-  // Also fetch all reminders (including paused) for reminders tab
-  const remRes = await api.getReminders();
-  state.reminders = remRes.reminders;
 
   renderUserInfo();
   renderQuote();
@@ -983,9 +987,10 @@ document.getElementById('expenseMonthInput').addEventListener('change', () => {
 document.getElementById('expenseCategoryFilter').addEventListener('change', () => {
   loadExpenses().catch((e) => showToast(e.message, 'error'));
 });
-document.getElementById('expenseSearchInput').addEventListener('input', () => {
+const debouncedLoadExpenses = debounce(() => {
   loadExpenses().catch((e) => showToast(e.message, 'error'));
 });
+document.getElementById('expenseSearchInput').addEventListener('input', debouncedLoadExpenses);
 
 document.getElementById('expenseForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1589,9 +1594,10 @@ document.querySelectorAll('[data-udhar-mode]').forEach((btn) => {
   });
 });
 
-document.getElementById('udharSearchInput').addEventListener('input', () => {
+const debouncedLoadUdhar = debounce(() => {
   loadUdhar().catch((e) => showToast(e.message, 'error'));
 });
+document.getElementById('udharSearchInput').addEventListener('input', debouncedLoadUdhar);
 document.getElementById('udharTypeFilter').addEventListener('change', () => {
   loadUdhar().catch((e) => showToast(e.message, 'error'));
 });
@@ -1775,8 +1781,11 @@ document.getElementById('reminderForm').addEventListener('submit', async (e) => 
 });
 
 // Filters
-['goalSearchInput', 'goalStatusFilter', 'goalCategoryFilter'].forEach((id) => {
-  document.getElementById(id).addEventListener('input', () => applyGoalFilters().catch((e) => showToast(e.message, 'error')));
+const debouncedGoalFilters = debounce(() => {
+  applyGoalFilters().catch((e) => showToast(e.message, 'error'));
+});
+document.getElementById('goalSearchInput').addEventListener('input', debouncedGoalFilters);
+['goalStatusFilter', 'goalCategoryFilter'].forEach((id) => {
   document.getElementById(id).addEventListener('change', () => applyGoalFilters().catch((e) => showToast(e.message, 'error')));
 });
 
@@ -1969,13 +1978,6 @@ document.getElementById('deleteAccountBtn').addEventListener('click', async () =
 
 // ==================== DASHBOARD INITIALIZATION ====================
 async function initDashboard() {
-  try {
-    await api.getAuthMe();
-  } catch {
-    window.location.href = '/';
-    return;
-  }
-
   try {
     await refreshAllData();
     updateNotificationStatusUI();

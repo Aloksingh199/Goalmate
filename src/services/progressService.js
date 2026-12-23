@@ -74,7 +74,7 @@ async function syncManualGoalProgress(userId, goal) {
 /**
  * Builds weekly (last 7 days) and monthly (last 30 days or last 4 weeks) completion stats.
  */
-async function buildAnalyticsSummary(userId) {
+async function buildAnalyticsSummary(userId, prefetched = {}) {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -85,8 +85,8 @@ async function buildAnalyticsSummary(userId) {
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
 
   const [goals, tasks, progressRecords] = await Promise.all([
-    Goal.find({ userId }).lean(),
-    Task.find({ userId }).lean(),
+    prefetched.goals ? Promise.resolve(prefetched.goals) : Goal.find({ userId }).lean(),
+    prefetched.tasks ? Promise.resolve(prefetched.tasks) : Task.find({ userId }).lean(),
     Progress.find({ userId }).populate('goalId', 'title category status').lean(),
   ]);
 
