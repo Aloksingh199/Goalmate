@@ -94,14 +94,15 @@
             <p id="viewSubheading">Stay consistent and turn today's steps into achievements.</p>
           </div>
         </div>
-        <div class="topbar-actions">
-          <button type="button" id="notifStatusBtn" class="btn btn-secondary btn-sm">
-            🔔 Enable Alerts
-          </button>
-          <button type="button" id="quickAddGoalBtn" class="btn btn-primary btn-sm">
-            + New Goal
-          </button>
-        </div>
+        <button
+          type="button"
+          id="clearChatBtn"
+          class="btn btn-secondary btn-sm coach-clear-btn"
+          aria-label="Clear chat history"
+          title="Clear chat history"
+        >
+          🗑️
+        </button>
       </header>
 
       <main class="content-container">
@@ -496,18 +497,6 @@
         <!-- ==================== AI COACH VIEW ==================== -->
         <section id="view-coach" class="view-section hidden">
           <div class="surface-card ai-chat-card">
-            <div class="card-header">
-              <div>
-                <h3 class="card-title">GoalMate AI Motivation Assistant</h3>
-                <span style="font-size: 0.8rem; color: var(--text-muted)">
-                  Powered by Groq API • Personalized with your live goals &amp; progress
-                </span>
-              </div>
-              <button type="button" id="clearChatBtn" class="btn btn-secondary btn-sm">
-                Clear History
-              </button>
-            </div>
-
             <div id="aiMessages" class="ai-messages"></div>
 
             <div class="prompt-chips">

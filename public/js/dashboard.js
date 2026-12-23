@@ -1697,7 +1697,6 @@ document.getElementById('goalProgressInput').addEventListener('input', (e) => {
   document.getElementById('goalProgressVal').textContent = e.target.value;
 });
 
-document.getElementById('quickAddGoalBtn').addEventListener('click', () => openGoalModal());
 document.getElementById('addGoalBtn').addEventListener('click', () => openGoalModal());
 document.getElementById('addTaskBtn').addEventListener('click', () => openTaskModal());
 document.getElementById('addReminderBtn').addEventListener('click', () => openReminderModal());
@@ -1878,8 +1877,6 @@ function updateNotificationStatusUI() {
   };
 
   document.getElementById('notifPermissionText').textContent = textMap[perm] || perm;
-  const topBtn = document.getElementById('notifStatusBtn');
-  topBtn.textContent = perm === 'granted' ? '🔔 Alerts Active' : '🔔 Enable Alerts';
 }
 
 async function handleEnableNotifications() {
@@ -1892,7 +1889,6 @@ async function handleEnableNotifications() {
   }
 }
 
-document.getElementById('notifStatusBtn').addEventListener('click', handleEnableNotifications);
 document.getElementById('requestNotifBtn').addEventListener('click', handleEnableNotifications);
 document.getElementById('testNotifBtn').addEventListener('click', async () => {
   if (getNotificationPermission() !== 'granted') {

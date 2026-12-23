@@ -674,12 +674,6 @@ textarea {
   color: var(--text-muted);
 }
 
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .content-container {
   padding: 26px 28px 48px;
   max-width: 1380px;
@@ -1446,11 +1440,6 @@ textarea {
     font-size: 0.78rem;
   }
 
-  .topbar-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
   .content-container {
     padding: 16px 14px 36px;
   }
@@ -1564,10 +1553,6 @@ textarea {
 
   .topbar-title p {
     display: none;
-  }
-
-  .topbar-actions .btn {
-    flex: 1;
   }
 
   .quote-banner {
@@ -2041,38 +2026,45 @@ body.coach-fullscreen .ai-input-row {
   flex-shrink: 0;
 }
 
+.coach-clear-btn {
+  display: none;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 1rem;
+  align-items: center;
+  justify-content: center;
+}
+
+body.coach-fullscreen .coach-clear-btn {
+  display: inline-flex;
+}
+
 @media (max-width: 860px) {
+  body.coach-fullscreen .mobile-bottom-nav {
+    display: none;
+  }
+
   body.coach-fullscreen .topbar {
     padding: max(10px, env(safe-area-inset-top)) 14px 10px;
     gap: 8px;
+    flex-wrap: nowrap;
   }
 
-  body.coach-fullscreen .topbar-actions,
   body.coach-fullscreen .topbar-title p {
     display: none;
   }
 
   body.coach-fullscreen .content-container {
-    padding: 0 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+    padding: 0;
   }
 
   body.coach-fullscreen .ai-chat-card {
-    padding: 10px 12px 12px;
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
     background: #ffffff;
-  }
-
-  body.coach-fullscreen .ai-chat-card .card-header {
-    padding-bottom: 8px;
-    border-bottom: 1px solid #f1f5f9;
-    margin-bottom: 8px;
-  }
-
-  body.coach-fullscreen .ai-chat-card .card-header span {
-    display: none;
-  }
-
-  body.coach-fullscreen .ai-chat-card .card-title {
-    font-size: 0.96rem;
   }
 
   body.coach-fullscreen .ai-messages {
