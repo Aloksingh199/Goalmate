@@ -1,42 +1,47 @@
 const mongoose = require('mongoose');
 const { getEnv } = require('./env');
 
-let isConnected = false;
+let connectionPromise = null;
 
 async function connectDB(uriOverride) {
   const uri = uriOverride || getEnv().mongodbUri;
   if (!uri) {
     throw new Error(
-      'MONGODB_URI is not configured. Set it in your .env file to connect to MongoDB Atlas.'
+      'MONGODB_URI is not configured. Set it in your environment variables to connect to MongoDB Atlas.'
     );
   }
 
   if (mongoose.connection.readyState === 1) {
-    isConnected = true;
     return mongoose.connection;
   }
 
-  mongoose.set('strictQuery', true);
+  if (!connectionPromise) {
+    mongoose.set('strictQuery', true);
+    connectionPromise = mongoose
+      .connect(uri, {
+        autoIndex: true,
+        serverSelectionTimeoutMS: 10000,
+      })
+      .then((m) => m.connection)
+      .catch((err) => {
+        connectionPromise = null;
+        throw err;
+      });
+  }
 
-  await mongoose.connect(uri, {
-    autoIndex: true,
-    serverSelectionTimeoutMS: 10000,
-  });
-
-  isConnected = true;
-  return mongoose.connection;
+  return connectionPromise;
 }
 
 async function disconnectDB() {
+  connectionPromise = null;
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
-  isConnected = false;
 }
 
 function getDBStatus() {
   return {
-    connected: isConnected && mongoose.connection.readyState === 1,
+    connected: mongoose.connection.readyState === 1,
     readyState: mongoose.connection.readyState,
   };
 }

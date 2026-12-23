@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 
 const { getEnv } = require('./config/env');
+const { connectDB } = require('./config/db');
 const { requireAuth } = require('./middleware/auth');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -21,6 +22,9 @@ const dashboardRoutes = require('./routes/dashboardRoutes');
 function createApp(options = {}) {
   const app = express();
   const env = getEnv();
+
+  // Required behind Vercel/reverse proxies for accurate rate-limiting & secure cookies
+  app.set('trust proxy', 1);
 
   if (options.aiClientOverride) {
     app.locals.aiClientOverride = options.aiClientOverride;
@@ -61,8 +65,22 @@ function createApp(options = {}) {
     app.use('/api/', apiLimiter);
   }
 
-  // Public health, config & auth routes
+  // Public health & config routes (always responsive even before DB connects)
   app.use('/api', configRoutes);
+
+  // Ensure MongoDB is connected on serverless cold starts for database-backed API routes
+  app.use('/api', async (req, res, next) => {
+    try {
+      await connectDB();
+      return next();
+    } catch (err) {
+      return res.status(503).json({
+        error: 'Database connection failed. Check MONGODB_URI and Atlas network access.',
+        code: 'DB_UNAVAILABLE',
+      });
+    }
+  });
+
   app.use('/api/auth', authRoutes);
 
   // Protected API routes (unique username + password session required)
