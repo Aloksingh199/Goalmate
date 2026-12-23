@@ -16,6 +16,8 @@ const goalRoutes = require('./routes/goalRoutes');
 const taskRoutes = require('./routes/taskRoutes');
 const progressRoutes = require('./routes/progressRoutes');
 const reminderRoutes = require('./routes/reminderRoutes');
+const expenseRoutes = require('./routes/expenseRoutes');
+const udharRoutes = require('./routes/udharRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 
@@ -97,6 +99,8 @@ function createApp(options = {}) {
   app.use('/api/tasks', requireAuth, taskRoutes);
   app.use('/api/progress', requireAuth, progressRoutes);
   app.use('/api/reminders', requireAuth, reminderRoutes);
+  app.use('/api/expenses', requireAuth, expenseRoutes);
+  app.use('/api/udhar', requireAuth, udharRoutes);
   app.use('/api/ai', requireAuth, aiRoutes);
 
   // Static frontend assets

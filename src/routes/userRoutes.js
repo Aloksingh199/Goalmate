@@ -7,6 +7,9 @@ const Task = require('../models/Task');
 const Reminder = require('../models/Reminder');
 const Progress = require('../models/Progress');
 const ChatHistory = require('../models/ChatHistory');
+const Expense = require('../models/Expense');
+const ExpenseBudget = require('../models/ExpenseBudget');
+const Udhar = require('../models/Udhar');
 const { validateBody } = require('../middleware/validate');
 const { clearSessionCookie } = require('../utils/auth');
 
@@ -57,6 +60,9 @@ router.delete('/me', async (req, res, next) => {
       Reminder.deleteMany({ userId }),
       Progress.deleteMany({ userId }),
       ChatHistory.deleteMany({ userId }),
+      Expense.deleteMany({ userId }),
+      ExpenseBudget.deleteMany({ userId }),
+      Udhar.deleteMany({ userId }),
       Session.deleteMany({ userId }),
       User.deleteOne({ _id: userId }),
     ]);

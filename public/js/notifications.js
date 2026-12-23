@@ -19,6 +19,7 @@ export function showBrowserNotification(title, body, tag = 'goalmate-reminder') 
   const notification = new Notification(title, {
     body,
     tag,
+    icon: '/images/goalmate-icon.png',
   });
   notification.onclick = () => {
     window.focus();

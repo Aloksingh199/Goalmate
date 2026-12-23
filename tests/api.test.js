@@ -12,6 +12,9 @@ const Task = require('../src/models/Task');
 const Reminder = require('../src/models/Reminder');
 const Progress = require('../src/models/Progress');
 const ChatHistory = require('../src/models/ChatHistory');
+const Expense = require('../src/models/Expense');
+const ExpenseBudget = require('../src/models/ExpenseBudget');
+const Udhar = require('../src/models/Udhar');
 
 let mongoServer;
 let app;
@@ -73,6 +76,9 @@ describe('GoalMate Full-Stack API & Business Logic Tests', () => {
       Reminder.deleteMany({}),
       Progress.deleteMany({}),
       ChatHistory.deleteMany({}),
+      Expense.deleteMany({}),
+      ExpenseBudget.deleteMany({}),
+      Udhar.deleteMany({}),
     ]);
   });
 
@@ -368,5 +374,254 @@ describe('GoalMate Full-Stack API & Business Logic Tests', () => {
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${alice.token}`)
       .expect(401);
+  });
+
+  it('tracks monthly expenses, budgets, category breakdown, trend, and isolates per user', async () => {
+    const alice = await registerUser('alice_exp', 'password123', 'Alice');
+    const bob = await registerUser('bob_exp', 'password123', 'Bob');
+
+    // Validation: negative or zero amount rejected
+    await request(app)
+      .post('/api/expenses')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ title: 'Bad', amount: 0, date: '2026-12-10' })
+      .expect(400);
+
+    // Set monthly budget for Dec 2026
+    const budgetRes = await request(app)
+      .put('/api/expenses/budget')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ month: '2026-12', amount: 1000, currency: 'INR' })
+      .expect(200);
+    assert.equal(budgetRes.body.budget.amount, 1000);
+
+    // Add expenses in Dec 2026 and Nov 2026
+    const exp1 = await request(app)
+      .post('/api/expenses')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({
+        title: 'Groceries',
+        amount: 450,
+        category: 'Food',
+        paymentMethod: 'UPI',
+        date: '2026-12-05',
+      })
+      .expect(201);
+
+    await request(app)
+      .post('/api/expenses')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({
+        title: 'Metro Pass',
+        amount: 200,
+        category: 'Transport',
+        paymentMethod: 'Card',
+        date: '2026-12-12',
+      })
+      .expect(201);
+
+    await request(app)
+      .post('/api/expenses')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({
+        title: 'November Rent',
+        amount: 5000,
+        category: 'Rent',
+        paymentMethod: 'Bank Transfer',
+        date: '2026-11-01',
+      })
+      .expect(201);
+
+    // Bob cannot update or delete Alice's expense
+    await request(app)
+      .put(`/api/expenses/${exp1.body.expense._id}`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .send({ amount: 1 })
+      .expect(404);
+    await request(app)
+      .delete(`/api/expenses/${exp1.body.expense._id}`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .expect(404);
+
+    // Fetch Dec 2026 summary
+    const decRes = await request(app)
+      .get('/api/expenses?month=2026-12')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(decRes.body.expenses.length, 2);
+    assert.equal(decRes.body.summary.totalSpent, 650);
+    assert.equal(decRes.body.summary.budget, 1000);
+    assert.equal(decRes.body.summary.remaining, 350);
+    assert.equal(decRes.body.summary.usedPercentage, 65);
+    assert.equal(decRes.body.summary.topCategory.category, 'Food');
+    assert.equal(decRes.body.monthlyTrend.labels.length, 6);
+    assert.equal(decRes.body.monthlyTrend.totals[4], 5000);
+    assert.equal(decRes.body.monthlyTrend.totals[5], 650);
+
+    // Filter by category
+    const foodRes = await request(app)
+      .get('/api/expenses?month=2026-12&category=Food')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(foodRes.body.expenses.length, 1);
+    assert.equal(foodRes.body.summary.totalSpent, 650);
+
+    // Update and delete
+    const updated = await request(app)
+      .put(`/api/expenses/${exp1.body.expense._id}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ amount: 900 })
+      .expect(200);
+    assert.equal(updated.body.expense.amount, 900);
+
+    const overRes = await request(app)
+      .get('/api/expenses?month=2026-12')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(overRes.body.summary.totalSpent, 1100);
+    assert.equal(overRes.body.summary.remaining, -100);
+    assert.equal(overRes.body.summary.usedPercentage, 110);
+
+    await request(app)
+      .delete(`/api/expenses/${exp1.body.expense._id}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+
+    // Delete account cleans up expenses and budgets
+    await request(app)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(await Expense.countDocuments({ userId: alice.user._id }), 0);
+    assert.equal(await ExpenseBudget.countDocuments({ userId: alice.user._id }), 0);
+  });
+
+  it('tracks Udhar lending/borrowing, partial payments, overdue state, person grouping, and stays separate from Expenses', async () => {
+    const alice = await registerUser('alice_udhar', 'password123', 'Alice');
+    const bob = await registerUser('bob_udhar', 'password123', 'Bob');
+
+    // Create overdue "Money I Gave" entry to Rahul
+    const lentRes = await request(app)
+      .post('/api/udhar')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({
+        personName: 'Rahul Sharma',
+        type: 'lent',
+        amount: 2000,
+        currency: 'INR',
+        date: '2026-11-01',
+        dueDate: '2026-11-15',
+        notes: 'Emergency travel',
+      })
+      .expect(201);
+    const lentId = lentRes.body.record._id;
+    assert.equal(lentRes.body.record.status, 'pending');
+    assert.equal(lentRes.body.record.isOverdue, true);
+    assert.equal(lentRes.body.record.remainingAmount, 2000);
+
+    // Create "Money I Borrowed" entry from Rahul
+    const borrowedRes = await request(app)
+      .post('/api/udhar')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({
+        personName: 'Rahul Sharma',
+        type: 'borrowed',
+        amount: 500,
+        currency: 'INR',
+        date: '2026-12-01',
+        notes: 'Dinner split',
+      })
+      .expect(201);
+    const borrowedId = borrowedRes.body.record._id;
+
+    // Overpayment rejected
+    await request(app)
+      .post(`/api/udhar/${lentId}/payments`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ amount: 2500, method: 'UPI' })
+      .expect(400);
+
+    // Partial payment on lent entry
+    const pay1 = await request(app)
+      .post(`/api/udhar/${lentId}/payments`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ amount: 700, method: 'UPI', note: 'First installment' })
+      .expect(201);
+    assert.equal(pay1.body.record.paidAmount, 700);
+    assert.equal(pay1.body.record.remainingAmount, 1300);
+    assert.equal(pay1.body.record.status, 'partial');
+    assert.equal(pay1.body.record.isOverdue, true);
+    const pay1Id = pay1.body.record.payments[0]._id;
+
+    // Cannot reduce amount below already paid amount
+    await request(app)
+      .put(`/api/udhar/${lentId}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ amount: 500 })
+      .expect(400);
+
+    // Full repayment on borrowed entry
+    const repay = await request(app)
+      .post(`/api/udhar/${borrowedId}/payments`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ amount: 500, method: 'Cash' })
+      .expect(201);
+    assert.equal(repay.body.record.status, 'settled');
+    assert.equal(repay.body.record.isOverdue, false);
+
+    // Verify summary & person-wise grouping
+    const listRes = await request(app)
+      .get('/api/udhar')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(listRes.body.summary.totalReceivable, 1300);
+    assert.equal(listRes.body.summary.totalPayable, 0);
+    assert.equal(listRes.body.summary.totalReceived, 700);
+    assert.equal(listRes.body.summary.totalRepaid, 500);
+    assert.equal(listRes.body.summary.overdueCount, 1);
+    assert.equal(listRes.body.people.length, 1);
+    assert.equal(listRes.body.people[0].personName, 'Rahul Sharma');
+    assert.equal(listRes.body.people[0].netBalance, 1300);
+
+    // Verify filters
+    const overdueRes = await request(app)
+      .get('/api/udhar?status=overdue')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(overdueRes.body.records.length, 1);
+
+    // Verify strict separation from Expense Tracker (no double-counting!)
+    assert.equal(await Expense.countDocuments({ userId: alice.user._id }), 0);
+
+    // Verify per-user isolation
+    await request(app)
+      .get(`/api/udhar/${lentId}`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .expect(404);
+    await request(app)
+      .post(`/api/udhar/${lentId}/payments`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .send({ amount: 100 })
+      .expect(404);
+    await request(app)
+      .delete(`/api/udhar/${lentId}`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .expect(404);
+
+    // Deleting a payment recalculates paid/remaining/status
+    const afterDelPay = await request(app)
+      .delete(`/api/udhar/${lentId}/payments/${pay1Id}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(afterDelPay.body.record.paidAmount, 0);
+    assert.equal(afterDelPay.body.record.remainingAmount, 2000);
+    assert.equal(afterDelPay.body.record.status, 'pending');
+
+    // Deleting account cleans up Udhar records
+    await request(app)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .expect(200);
+    assert.equal(await Udhar.countDocuments({ userId: alice.user._id }), 0);
   });
 });

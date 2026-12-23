@@ -4,6 +4,8 @@ import {
   renderAnalyticsWeeklyChart,
   renderAnalyticsMonthlyChart,
   renderAnalyticsCategoryChart,
+  renderExpenseCategoryChart,
+  renderExpenseTrendChart,
 } from './charts.js';
 import {
   getNotificationPermission,
@@ -20,9 +22,35 @@ const state = {
   goals: [],
   tasks: [],
   reminders: [],
+  expenses: [],
+  expenseData: null,
+  expenseMonth: new Date().toISOString().slice(0, 7),
+  udharRecords: [],
+  udharPeople: [],
+  udharSummary: null,
+  udharViewMode: 'list',
+  activeUdharPersonKey: null,
   chatHistory: [],
   stopScheduler: null,
 };
+
+const CURRENCY_SYMBOLS = {
+  INR: '₹',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+};
+
+function formatCurrency(amount, currency = 'INR') {
+  const symbol = CURRENCY_SYMBOLS[currency] || '₹';
+  const locale = currency === 'INR' ? 'en-IN' : 'en-US';
+  const val = Number(amount || 0);
+  const abs = Math.abs(val).toLocaleString(locale, {
+    minimumFractionDigits: val % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return val < 0 ? `-${symbol}${abs}` : `${symbol}${abs}`;
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -95,6 +123,8 @@ const VIEW_HEADERS = {
   goals: ['Goals', 'Dream It. Plan It. Achieve It — track every milestone.'],
   tasks: ['Daily Tasks', 'Execute bite-sized tasks to move your goals forward.'],
   analytics: ['Progress Analytics', 'Visualize your weekly momentum and monthly consistency.'],
+  expenses: ['Monthly Expenses', 'Track your spending, monitor budgets, and review monthly trends.'],
+  udhar: ['Udhar Manager', 'Track money you gave & borrowed, partial payments, and due dates.'],
   coach: ['AI Motivation Coach', 'Personalized Groq AI encouragement grounded in your progress.'],
   reminders: ['Reminders & Alerts', 'Schedule custom nudges with browser notifications.'],
   profile: ['Profile & Security', 'Manage your profile, password, and account data.'],
@@ -102,11 +132,16 @@ const VIEW_HEADERS = {
 
 function switchView(viewName) {
   state.currentView = viewName;
+  document.body.classList.toggle('coach-fullscreen', viewName === 'coach');
   document.querySelectorAll('.view-section').forEach((sec) => sec.classList.add('hidden'));
   document.getElementById(`view-${viewName}`)?.classList.remove('hidden');
 
   document.querySelectorAll('.nav-item').forEach((item) => {
     item.classList.toggle('active', item.dataset.view === viewName);
+  });
+
+  document.querySelectorAll('.bottom-nav-item').forEach((item) => {
+    item.classList.toggle('active', item.dataset.bottomView === viewName);
   });
 
   const [title, subtitle] = VIEW_HEADERS[viewName] || ['GoalMate', ''];
@@ -119,6 +154,12 @@ function switchView(viewName) {
   if (viewName === 'analytics') {
     renderAnalyticsCharts();
   }
+  if (viewName === 'expenses') {
+    loadExpenses().catch((e) => showToast(e.message, 'error'));
+  }
+  if (viewName === 'udhar') {
+    loadUdhar().catch((e) => showToast(e.message, 'error'));
+  }
   if (viewName === 'coach') {
     loadChatHistory();
   }
@@ -130,6 +171,35 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
 
 document.querySelectorAll('[data-goto-view]').forEach((btn) => {
   btn.addEventListener('click', () => switchView(btn.dataset.gotoView));
+});
+
+document.querySelectorAll('[data-kpi-nav]').forEach((card) => {
+  card.addEventListener('click', async () => {
+    const target = card.dataset.kpiNav;
+    if (target === 'goals') {
+      document.getElementById('goalSearchInput').value = '';
+      document.getElementById('goalStatusFilter').value = '';
+      document.getElementById('goalCategoryFilter').value = '';
+      switchView('goals');
+      await applyGoalFilters().catch((e) => showToast(e.message, 'error'));
+    } else if (target === 'completed-tasks') {
+      document.getElementById('taskDueFilter').value = 'all';
+      document.getElementById('taskGoalFilter').value = '';
+      document.getElementById('taskCompletedFilter').value = 'true';
+      switchView('tasks');
+      await applyTaskFilters().catch((e) => showToast(e.message, 'error'));
+    } else if (target === 'analytics' || target === 'streak') {
+      switchView('analytics');
+      if (target === 'streak') {
+        setTimeout(() => {
+          document
+            .getElementById('analyticsMonthlyChart')
+            ?.closest('.surface-card')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      }
+    }
+  });
 });
 
 // ==================== RENDERING ====================
@@ -224,7 +294,7 @@ function renderOverview() {
     overviewRemEl.innerHTML = activeRems
       .map(
         (r) => `
-      <div class="reminder-item">
+      <div class="reminder-item card-clickable" data-open-reminder="${escapeHtml(r._id)}" role="button" tabindex="0">
         <div>
           <div style="font-weight:700;font-size:0.92rem;">${escapeHtml(r.title)}</div>
           <div style="font-size:0.8rem;color:var(--text-muted);">${escapeHtml(r.message)}</div>
@@ -233,6 +303,20 @@ function renderOverview() {
       </div>`
       )
       .join('');
+
+    overviewRemEl.querySelectorAll('[data-open-reminder]').forEach((card) => {
+      const open = () => {
+        const rem = state.reminders.find((item) => item._id === card.dataset.openReminder);
+        if (rem) openReminderModal(rem);
+      };
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
+    });
   }
 }
 
@@ -275,7 +359,7 @@ function renderGoals(goalsToRender = state.goals) {
   grid.innerHTML = goalsToRender
     .map(
       (goal) => `
-    <article class="goal-card">
+    <article class="goal-card card-clickable" data-open-goal="${escapeHtml(goal._id)}" role="button" tabindex="0">
       <div class="goal-card-top">
         <span class="badge badge-category">${escapeHtml(goal.category)}</span>
         <div style="display:flex;gap:6px;">
@@ -307,6 +391,21 @@ function renderGoals(goalsToRender = state.goals) {
     )
     .join('');
 
+  grid.querySelectorAll('[data-open-goal]').forEach((card) => {
+    const open = (e) => {
+      if (e && e.target.closest('button, a')) return;
+      const goal = state.goals.find((g) => g._id === card.dataset.openGoal);
+      if (goal) openGoalModal(goal);
+    };
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
+
   grid.querySelectorAll('[data-edit-goal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const goal = state.goals.find((g) => g._id === btn.dataset.editGoal);
@@ -337,7 +436,7 @@ function renderGoals(goalsToRender = state.goals) {
 function renderTaskRowHtml(task) {
   const goalTitle = task.goalId?.title ? `<span class="badge badge-category">${escapeHtml(task.goalId.title)}</span>` : '';
   return `
-    <div class="task-item ${task.isCompleted ? 'completed' : ''}">
+    <div class="task-item card-clickable ${task.isCompleted ? 'completed' : ''}" data-open-task="${escapeHtml(task._id)}" role="button" tabindex="0">
       <div class="task-left">
         <button
           type="button"
@@ -362,6 +461,21 @@ function renderTaskRowHtml(task) {
 }
 
 function bindTaskItemEvents(container) {
+  container.querySelectorAll('[data-open-task]').forEach((card) => {
+    const open = (e) => {
+      if (e && e.target.closest('button, a')) return;
+      const task = state.tasks.find((t) => t._id === card.dataset.openTask);
+      if (task) openTaskModal(task);
+    };
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
+
   container.querySelectorAll('[data-toggle-task]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
@@ -425,7 +539,7 @@ function renderAnalyticsCharts() {
   tbody.innerHTML = rows
     .map(
       (row) => `
-    <tr>
+    <tr class="card-clickable" data-open-progress-goal="${escapeHtml(row.goalId?._id || '')}" role="button" tabindex="0">
       <td><strong>${escapeHtml(row.goalId?.title || 'Goal')}</strong></td>
       <td>${row.completedTasks} / ${row.totalTasks}</td>
       <td>
@@ -439,6 +553,24 @@ function renderAnalyticsCharts() {
     </tr>`
     )
     .join('');
+
+  tbody.querySelectorAll('[data-open-progress-goal]').forEach((row) => {
+    const open = () => {
+      const goal = state.goals.find((g) => g._id === row.dataset.openProgressGoal);
+      if (goal) {
+        openGoalModal(goal);
+      } else {
+        switchView('goals');
+      }
+    };
+    row.addEventListener('click', open);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
 }
 
 function renderReminders() {
@@ -455,7 +587,7 @@ function renderReminders() {
   listEl.innerHTML = state.reminders
     .map(
       (rem) => `
-    <div class="reminder-item">
+    <div class="reminder-item card-clickable" data-open-reminder="${escapeHtml(rem._id)}" role="button" tabindex="0">
       <div class="reminder-main">
         <div class="reminder-time-pill">
           ${formatDisplayDate(rem.reminderDate)}<br/>${escapeHtml(rem.reminderTime)}
@@ -480,6 +612,21 @@ function renderReminders() {
     </div>`
     )
     .join('');
+
+  listEl.querySelectorAll('[data-open-reminder]').forEach((card) => {
+    const open = (e) => {
+      if (e && e.target.closest('button, a')) return;
+      const rem = state.reminders.find((r) => r._id === card.dataset.openReminder);
+      if (rem) openReminderModal(rem);
+    };
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
 
   listEl.querySelectorAll('[data-toggle-rem]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -609,6 +756,899 @@ async function loadChatHistory() {
   state.chatHistory = res.history;
   renderChatHistory();
 }
+
+// ==================== MONTHLY EXPENSES ====================
+function renderExpensesView() {
+  const data = state.expenseData;
+  if (!data) return;
+
+  const summary = data.summary || {};
+  const currency = summary.currency || 'INR';
+  const symbol = CURRENCY_SYMBOLS[currency] || '₹';
+
+  document.getElementById('expKpiTotal').textContent = formatCurrency(summary.totalSpent, currency);
+  document.getElementById('expKpiCount').textContent =
+    `${summary.count || 0} ${summary.count === 1 ? 'entry' : 'entries'} in ${data.month}`;
+
+  const hasBudget = Number(summary.budget || 0) > 0;
+  document.getElementById('expKpiBudget').textContent = hasBudget
+    ? formatCurrency(summary.budget, currency)
+    : 'Not set';
+  document.getElementById('expKpiUsed').textContent = hasBudget
+    ? `${summary.usedPercentage}% of budget used`
+    : 'Click Set Budget to track limit';
+
+  const remCard = document.getElementById('expRemainingCard');
+  const remLabel = document.getElementById('expRemainingLabel');
+  const remVal = document.getElementById('expKpiRemaining');
+  remCard.classList.remove('kpi-emerald', 'kpi-amber', 'kpi-pink');
+
+  if (!hasBudget) {
+    remCard.classList.add('kpi-emerald');
+    remLabel.textContent = 'Remaining';
+    remVal.textContent = '—';
+  } else if (summary.remaining < 0) {
+    remCard.classList.add('kpi-pink');
+    remLabel.textContent = 'Over Budget';
+    remVal.textContent = formatCurrency(Math.abs(summary.remaining), currency);
+  } else {
+    remCard.classList.add(summary.usedPercentage >= 80 ? 'kpi-amber' : 'kpi-emerald');
+    remLabel.textContent = 'Remaining';
+    remVal.textContent = formatCurrency(summary.remaining, currency);
+  }
+  document.getElementById('expKpiAvg').textContent =
+    `Avg ${formatCurrency(summary.avgExpense || 0, currency)} per expense`;
+
+  if (summary.topCategory) {
+    document.getElementById('expKpiTopCat').textContent = summary.topCategory.category;
+    document.getElementById('expKpiTopCatSub').textContent =
+      `${formatCurrency(summary.topCategory.total, currency)} (${summary.topCategory.percentage}%)`;
+  } else {
+    document.getElementById('expKpiTopCat').textContent = '—';
+    document.getElementById('expKpiTopCatSub').textContent = 'No spending yet';
+  }
+
+  const fill = document.getElementById('expBudgetProgressFill');
+  const statusText = document.getElementById('expBudgetStatusText');
+  fill.classList.remove('budget-warning', 'budget-danger');
+  if (!hasBudget) {
+    fill.style.width = '0%';
+    statusText.textContent = 'No budget set for this month';
+  } else {
+    fill.style.width = `${Math.min(summary.usedPercentage, 100)}%`;
+    if (summary.usedPercentage > 100) {
+      fill.classList.add('budget-danger');
+      statusText.textContent = `Over budget by ${formatCurrency(Math.abs(summary.remaining), currency)} (${summary.usedPercentage}%)`;
+    } else if (summary.usedPercentage >= 80) {
+      fill.classList.add('budget-warning');
+      statusText.textContent = `${formatCurrency(summary.totalSpent, currency)} of ${formatCurrency(summary.budget, currency)} (${summary.usedPercentage}%)`;
+    } else {
+      statusText.textContent = `${formatCurrency(summary.totalSpent, currency)} of ${formatCurrency(summary.budget, currency)} (${summary.usedPercentage}%)`;
+    }
+  }
+
+  renderExpenseCategoryChart(
+    document.getElementById('expenseCategoryChart'),
+    data.categoryBreakdown,
+    symbol
+  );
+  renderExpenseTrendChart(
+    document.getElementById('expenseTrendChart'),
+    data.monthlyTrend,
+    symbol
+  );
+
+  const list = data.expenses || [];
+  document.getElementById('expListMeta').textContent =
+    `Showing ${list.length} ${list.length === 1 ? 'expense' : 'expenses'}`;
+
+  const tbody = document.getElementById('expensesTableBody');
+  if (list.length === 0) {
+    tbody.innerHTML =
+      '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;padding:28px 12px;">No expenses recorded for this selection. Click "+ Add Expense" to start tracking.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map(
+      (exp) => `
+    <tr class="expense-row card-clickable" data-open-expense="${escapeHtml(exp._id)}" role="button" tabindex="0">
+      <td class="exp-cell-date" data-label="Date">${formatDisplayDate(exp.date)}</td>
+      <td class="exp-cell-title" data-label="Expense">
+        <strong>${escapeHtml(exp.title)}</strong>
+        ${exp.notes ? `<div class="exp-cell-notes">${escapeHtml(exp.notes)}</div>` : ''}
+      </td>
+      <td class="exp-cell-cat" data-label="Category"><span class="badge badge-category">${escapeHtml(exp.category)}</span></td>
+      <td class="exp-cell-pay" data-label="Payment"><span class="badge badge-not_started">${escapeHtml(exp.paymentMethod || 'UPI')}</span></td>
+      <td class="exp-cell-amount" data-label="Amount">${formatCurrency(exp.amount, currency)}</td>
+      <td class="exp-cell-actions" data-label="Actions">
+        <span class="table-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-edit-expense="${escapeHtml(exp._id)}">Edit</button>
+          <button type="button" class="btn btn-danger btn-sm" data-delete-expense="${escapeHtml(exp._id)}">Delete</button>
+        </span>
+      </td>
+    </tr>`
+    )
+    .join('');
+
+  tbody.querySelectorAll('[data-open-expense]').forEach((row) => {
+    const open = (e) => {
+      if (e && e.target.closest('button, a')) return;
+      const exp = state.expenses.find((item) => item._id === row.dataset.openExpense);
+      if (exp) openExpenseModal(exp);
+    };
+    row.addEventListener('click', open);
+    row.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === row) {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
+
+  tbody.querySelectorAll('[data-edit-expense]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const exp = state.expenses.find((item) => item._id === btn.dataset.editExpense);
+      if (exp) openExpenseModal(exp);
+    });
+  });
+
+  tbody.querySelectorAll('[data-delete-expense]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Delete this expense entry?')) return;
+      try {
+        await api.deleteExpense(btn.dataset.deleteExpense);
+        showToast('Expense deleted', 'success');
+        await loadExpenses();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+}
+
+async function loadExpenses() {
+  const monthInput = document.getElementById('expenseMonthInput');
+  if (!monthInput.value) {
+    monthInput.value = state.expenseMonth;
+  }
+  state.expenseMonth = monthInput.value;
+
+  const category = document.getElementById('expenseCategoryFilter').value;
+  const search = document.getElementById('expenseSearchInput').value.trim();
+
+  const res = await api.getExpenses({ month: state.expenseMonth, category, search });
+  state.expenseData = res;
+  state.expenses = res.expenses || [];
+  renderExpensesView();
+}
+
+function openExpenseModal(exp = null) {
+  document.getElementById('expenseModalTitle').textContent = exp ? 'Edit Expense' : 'Add Expense';
+  document.getElementById('expenseIdInput').value = exp?._id || '';
+  document.getElementById('expenseTitleInput').value = exp?.title || '';
+  document.getElementById('expenseAmountInput').value = exp?.amount ?? '';
+  document.getElementById('expenseCategoryInput').value = exp?.category || 'Food';
+  document.getElementById('expensePaymentInput').value = exp?.paymentMethod || 'UPI';
+  document.getElementById('expenseNotesInput').value = exp?.notes || '';
+
+  const today = new Date().toISOString().slice(0, 10);
+  const defaultDate = today.startsWith(state.expenseMonth) ? today : `${state.expenseMonth}-01`;
+  document.getElementById('expenseDateInput').value = exp ? formatDateInput(exp.date) : defaultDate;
+  openModal('expenseModal');
+}
+
+function openBudgetModal() {
+  const summary = state.expenseData?.summary || {};
+  document.getElementById('budgetMonthInput').value = state.expenseMonth;
+  document.getElementById('budgetCurrencyInput').value = summary.currency || 'INR';
+  document.getElementById('budgetAmountInput').value =
+    Number(summary.budget || 0) > 0 ? summary.budget : '';
+  openModal('budgetModal');
+}
+
+document.getElementById('addExpenseBtn').addEventListener('click', () => openExpenseModal());
+document.getElementById('setBudgetBtn').addEventListener('click', () => openBudgetModal());
+
+document.querySelectorAll('[data-exp-kpi]').forEach((card) => {
+  card.addEventListener('click', async () => {
+    const action = card.dataset.expKpi;
+    if (action === 'budget' || action === 'remaining') {
+      openBudgetModal();
+    } else if (action === 'total') {
+      document.getElementById('expenseCategoryFilter').value = '';
+      document.getElementById('expenseSearchInput').value = '';
+      await loadExpenses().catch((e) => showToast(e.message, 'error'));
+      document
+        .getElementById('expensesTableBody')
+        ?.closest('.surface-card')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (action === 'top-category') {
+      const topCat = state.expenseData?.summary?.topCategory?.category;
+      if (topCat) {
+        document.getElementById('expenseCategoryFilter').value = topCat;
+        await loadExpenses().catch((e) => showToast(e.message, 'error'));
+      }
+      document
+        .getElementById('expensesTableBody')
+        ?.closest('.surface-card')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+});
+
+document.getElementById('expenseMonthInput').addEventListener('change', () => {
+  loadExpenses().catch((e) => showToast(e.message, 'error'));
+});
+document.getElementById('expenseCategoryFilter').addEventListener('change', () => {
+  loadExpenses().catch((e) => showToast(e.message, 'error'));
+});
+document.getElementById('expenseSearchInput').addEventListener('input', () => {
+  loadExpenses().catch((e) => showToast(e.message, 'error'));
+});
+
+document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('expenseIdInput').value;
+  const payload = {
+    title: document.getElementById('expenseTitleInput').value.trim(),
+    amount: Number(document.getElementById('expenseAmountInput').value),
+    category: document.getElementById('expenseCategoryInput').value,
+    paymentMethod: document.getElementById('expensePaymentInput').value,
+    date: document.getElementById('expenseDateInput').value,
+    notes: document.getElementById('expenseNotesInput').value.trim(),
+  };
+
+  try {
+    if (id) {
+      await api.updateExpense(id, payload);
+      showToast('Expense updated!', 'success');
+    } else {
+      await api.createExpense(payload);
+      showToast('Expense added!', 'success');
+    }
+    closeModal('expenseModal');
+    // Jump month filter to match saved expense's month so user sees it right away
+    const savedMonth = payload.date.slice(0, 7);
+    if (savedMonth) {
+      state.expenseMonth = savedMonth;
+      document.getElementById('expenseMonthInput').value = savedMonth;
+    }
+    await loadExpenses();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+document.getElementById('budgetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    month: document.getElementById('budgetMonthInput').value,
+    currency: document.getElementById('budgetCurrencyInput').value,
+    amount: Number(document.getElementById('budgetAmountInput').value),
+  };
+
+  try {
+    await api.setExpenseBudget(payload);
+    closeModal('budgetModal');
+    state.expenseMonth = payload.month;
+    document.getElementById('expenseMonthInput').value = payload.month;
+    showToast('Monthly budget saved!', 'success');
+    await loadExpenses();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+// ==================== UDHAR MANAGER ====================
+function setUdharTypeSelection(type) {
+  const safeType = type === 'borrowed' ? 'borrowed' : 'lent';
+  document.getElementById('udharTypeInput').value = safeType;
+  document.querySelectorAll('[data-udhar-type-btn]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.udharTypeBtn === safeType);
+  });
+}
+
+document.querySelectorAll('[data-udhar-type-btn]').forEach((btn) => {
+  btn.addEventListener('click', () => setUdharTypeSelection(btn.dataset.udharTypeBtn));
+});
+
+function populateUdharPeopleDatalist() {
+  const dl = document.getElementById('udharPeopleDatalist');
+  if (!dl) return;
+  dl.innerHTML = (state.udharPeople || [])
+    .map((p) => `<option value="${escapeHtml(p.personName)}"></option>`)
+    .join('');
+}
+
+function getUdharStatusBadges(record) {
+  const typeBadge =
+    record.type === 'lent'
+      ? '<span class="badge badge-lent">↗ Money I Gave</span>'
+      : '<span class="badge badge-borrowed">↙ Money I Borrowed</span>';
+
+  const statusLabels = {
+    settled: '<span class="badge badge-completed">✓ Settled</span>',
+    partial: '<span class="badge badge-partial">Partial</span>',
+    pending: '<span class="badge badge-pending">Pending</span>',
+  };
+
+  const overdueBadge = record.isOverdue
+    ? `<span class="badge badge-overdue">⚠ Overdue (${record.overdueDays}d)</span>`
+    : '';
+
+  return `${typeBadge}${overdueBadge}${statusLabels[record.status] || ''}`;
+}
+
+function renderUdharSummary() {
+  const s = state.udharSummary || {
+    totalReceivable: 0,
+    totalPayable: 0,
+    totalReceived: 0,
+    totalRepaid: 0,
+    netBalance: 0,
+    overdueCount: 0,
+    pendingCount: 0,
+  };
+
+  document.getElementById('udharKpiReceivable').textContent = formatCurrency(s.totalReceivable, 'INR');
+  document.getElementById('udharKpiPayable').textContent = formatCurrency(s.totalPayable, 'INR');
+  document.getElementById('udharKpiReceived').textContent = formatCurrency(s.totalReceived, 'INR');
+  document.getElementById('udharKpiRepaid').textContent = formatCurrency(s.totalRepaid, 'INR');
+
+  const netText = document.getElementById('udharNetText');
+  if (s.netBalance > 0) {
+    netText.textContent = `Net receivable: people owe you ${formatCurrency(s.netBalance, 'INR')} more than you owe.`;
+  } else if (s.netBalance < 0) {
+    netText.textContent = `Net payable: you owe ${formatCurrency(Math.abs(s.netBalance), 'INR')} more than people owe you.`;
+  } else {
+    netText.textContent = 'All balances are even right now.';
+  }
+
+  const overduePill = document.getElementById('udharOverduePill');
+  if (s.overdueCount > 0) {
+    overduePill.textContent = `⚠ ${s.overdueCount} Overdue`;
+    overduePill.classList.remove('hidden');
+  } else {
+    overduePill.classList.add('hidden');
+  }
+}
+
+function renderUdharList() {
+  const container = document.getElementById('udharListContainer');
+  const records = state.udharRecords || [];
+
+  if (records.length === 0) {
+    container.innerHTML = `
+      <div class="surface-card empty-state">
+        <h4>No udhar entries found</h4>
+        <p>Click "+ Add Entry" to record money you gave or borrowed.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = records
+    .map((r) => {
+      const cur = r.currency || 'INR';
+      const classes = [
+        'udhar-card',
+        r.type === 'lent' ? 'udhar-lent' : 'udhar-borrowed',
+        r.isOverdue ? 'udhar-overdue' : '',
+        r.status === 'settled' ? 'udhar-settled' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const progressClass =
+        r.status === 'settled'
+          ? 'progress-bar-fill'
+          : r.isOverdue
+            ? 'progress-bar-fill budget-danger'
+            : 'progress-bar-fill';
+      const personKey = r.personName.trim().toLowerCase();
+
+      return `
+        <article class="${classes} card-clickable" data-open-udhar-card="${escapeHtml(personKey)}" role="button" tabindex="0">
+          <div class="udhar-card-top">
+            <div style="min-width:0;flex:1;">
+              <button type="button" class="udhar-person-btn" data-open-person="${escapeHtml(personKey)}">
+                <span class="avatar-circle" style="width:36px;height:36px;font-size:0.88rem;">
+                  ${escapeHtml((r.personName || 'P').charAt(0).toUpperCase())}
+                </span>
+                <span class="udhar-person-name">${escapeHtml(r.personName)}</span>
+              </button>
+              <div class="udhar-badges">${getUdharStatusBadges(r)}</div>
+            </div>
+            <div class="udhar-amounts">
+              <div class="udhar-amount-main">${formatCurrency(r.amount, cur)}</div>
+              <div class="udhar-amount-sub">
+                ${r.status === 'settled' ? 'Fully settled' : `Remaining: <strong>${formatCurrency(r.remainingAmount, cur)}</strong>`}
+              </div>
+            </div>
+          </div>
+
+          <div class="udhar-progress-row">
+            <div class="progress-bar-track">
+              <div class="${progressClass}" style="width:${r.paidPercentage}%;"></div>
+            </div>
+            <span class="udhar-progress-label">
+              ${formatCurrency(r.paidAmount, cur)} paid (${r.paidPercentage}%)
+            </span>
+          </div>
+
+          <div class="udhar-meta">
+            <span>Date: ${formatDisplayDate(r.date)}</span>
+            <span>Due: ${r.dueDate ? formatDisplayDate(r.dueDate) : 'No due date'}</span>
+            <span>${r.payments.length} ${r.payments.length === 1 ? 'payment' : 'payments'}</span>
+          </div>
+
+          ${r.notes ? `<p class="udhar-notes">${escapeHtml(r.notes)}</p>` : ''}
+
+          <div class="udhar-actions">
+            ${
+              r.status !== 'settled'
+                ? `<button type="button" class="btn btn-primary btn-sm" data-pay-udhar="${escapeHtml(r._id)}">+ Record Payment</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-secondary btn-sm" data-open-person="${escapeHtml(personKey)}">Details</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-udhar="${escapeHtml(r._id)}">Edit</button>
+            <button type="button" class="btn btn-danger btn-sm" data-delete-udhar="${escapeHtml(r._id)}">Delete</button>
+          </div>
+        </article>`;
+    })
+    .join('');
+
+  bindUdharCardActions(container);
+}
+
+function renderUdharPeople() {
+  const grid = document.getElementById('udharPeopleGrid');
+  const search = document.getElementById('udharSearchInput').value.trim().toLowerCase();
+  const typeFilter = document.getElementById('udharTypeFilter').value;
+  const statusFilter = document.getElementById('udharStatusFilter').value;
+
+  const people = (state.udharPeople || []).filter((p) => {
+    if (search && !p.personName.toLowerCase().includes(search)) return false;
+    if (typeFilter === 'lent' && p.totalLent <= 0) return false;
+    if (typeFilter === 'borrowed' && p.totalBorrowed <= 0) return false;
+    if (statusFilter === 'overdue' && p.overdueCount === 0) return false;
+    if (statusFilter === 'pending' && p.pendingCount === 0) return false;
+    if (statusFilter === 'settled' && p.pendingCount > 0) return false;
+    return true;
+  });
+
+  if (people.length === 0) {
+    grid.innerHTML = `
+      <div class="surface-card empty-state" style="grid-column: 1 / -1;">
+        <h4>No matching people</h4>
+        <p>Add an Udhar entry to see person-wise balances here.</p>
+      </div>`;
+    return;
+  }
+
+  grid.innerHTML = people
+    .map((p) => {
+      const cur = p.currency || 'INR';
+      const netLabel =
+        p.netBalance > 0
+          ? `Owes you ${formatCurrency(p.netBalance, cur)}`
+          : p.netBalance < 0
+            ? `You owe ${formatCurrency(Math.abs(p.netBalance), cur)}`
+            : 'All settled';
+      const netBadgeClass =
+        p.netBalance > 0 ? 'badge-completed' : p.netBalance < 0 ? 'badge-borrowed' : 'badge-not_started';
+
+      return `
+        <article class="udhar-person-card ${p.overdueCount > 0 ? 'has-overdue' : ''}" data-open-person="${escapeHtml(p.key)}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <div class="avatar-circle" style="width:42px;height:42px;">
+                ${escapeHtml(p.personName.charAt(0).toUpperCase())}
+              </div>
+              <div style="min-width:0;">
+                <div class="udhar-person-name">${escapeHtml(p.personName)}</div>
+                <div style="font-size:0.78rem;color:var(--text-muted);">${p.transactionCount} ${p.transactionCount === 1 ? 'transaction' : 'transactions'}</div>
+              </div>
+            </div>
+            ${p.overdueCount > 0 ? `<span class="badge badge-overdue">⚠ ${p.overdueCount}</span>` : ''}
+          </div>
+          <span class="badge ${netBadgeClass}" style="align-self:flex-start;">${netLabel}</span>
+          <div class="udhar-person-stats">
+            <div><span>Gave</span><strong>${formatCurrency(p.totalLent, cur)}</strong></div>
+            <div><span>Received</span><strong>${formatCurrency(p.totalReceived, cur)}</strong></div>
+            <div><span>Borrowed</span><strong>${formatCurrency(p.totalBorrowed, cur)}</strong></div>
+            <div><span>Repaid</span><strong>${formatCurrency(p.totalRepaid, cur)}</strong></div>
+          </div>
+        </article>`;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-open-person]').forEach((el) => {
+    el.addEventListener('click', () => openUdharPersonModal(el.dataset.openPerson));
+  });
+}
+
+function bindUdharCardActions(container) {
+  container.querySelectorAll('[data-open-udhar-card]').forEach((card) => {
+    const open = (e) => {
+      if (e && e.target.closest('button, a')) return;
+      openUdharPersonModal(card.dataset.openUdharCard);
+    };
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-pay-udhar]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rec = findUdharRecord(btn.dataset.payUdhar);
+      if (rec) openUdharPaymentModal(rec);
+    });
+  });
+
+  container.querySelectorAll('[data-edit-udhar]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rec = findUdharRecord(btn.dataset.editUdhar);
+      if (rec) openUdharModal(rec);
+    });
+  });
+
+  container.querySelectorAll('[data-delete-udhar]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Delete this Udhar transaction and its payment history?')) return;
+      try {
+        await api.deleteUdhar(btn.dataset.deleteUdhar);
+        showToast('Udhar entry deleted', 'success');
+        await loadUdhar();
+        if (state.activeUdharPersonKey) {
+          refreshOpenPersonModal();
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-open-person]').forEach((btn) => {
+    btn.addEventListener('click', () => openUdharPersonModal(btn.dataset.openPerson));
+  });
+}
+
+function findUdharRecord(id) {
+  const fromList = (state.udharRecords || []).find((r) => r._id === id);
+  if (fromList) return fromList;
+  for (const p of state.udharPeople || []) {
+    const found = (p.transactions || []).find((r) => r._id === id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function renderUdharView() {
+  renderUdharSummary();
+  populateUdharPeopleDatalist();
+
+  const isPeople = state.udharViewMode === 'people';
+  document.getElementById('udharListContainer').classList.toggle('hidden', isPeople);
+  document.getElementById('udharPeopleGrid').classList.toggle('hidden', !isPeople);
+  document.querySelectorAll('[data-udhar-mode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.udharMode === state.udharViewMode);
+  });
+
+  if (isPeople) {
+    renderUdharPeople();
+  } else {
+    renderUdharList();
+  }
+}
+
+async function loadUdhar() {
+  const search = document.getElementById('udharSearchInput').value.trim();
+  const type = document.getElementById('udharTypeFilter').value;
+  const status = document.getElementById('udharStatusFilter').value;
+
+  const res = await api.getUdhar({ search, type, status });
+  state.udharRecords = res.records || [];
+  state.udharPeople = res.people || [];
+  state.udharSummary = res.summary || null;
+  renderUdharView();
+}
+
+function openUdharModal(record = null, prefillPersonName = '') {
+  document.getElementById('udharModalTitle').textContent = record
+    ? 'Edit Udhar Entry'
+    : 'Add Udhar Entry';
+  document.getElementById('udharIdInput').value = record?._id || '';
+  setUdharTypeSelection(record?.type || 'lent');
+  document.getElementById('udharPersonInput').value = record?.personName || prefillPersonName || '';
+  document.getElementById('udharAmountInput').value = record?.amount ?? '';
+  document.getElementById('udharCurrencyInput').value = record?.currency || 'INR';
+  document.getElementById('udharDateInput').value = formatDateInput(record?.date);
+  document.getElementById('udharDueDateInput').value = record?.dueDate
+    ? formatDateInput(record.dueDate)
+    : '';
+  document.getElementById('udharNotesInput').value = record?.notes || '';
+  openModal('udharModal');
+}
+
+function openUdharPaymentModal(record) {
+  const cur = record.currency || 'INR';
+  document.getElementById('udharPaymentModalTitle').textContent =
+    record.type === 'lent' ? 'Record Received Payment' : 'Record Repayment';
+  document.getElementById('udharPaymentRecordId').value = record._id;
+  document.getElementById('udharPaymentContext').innerHTML =
+    `<strong>${escapeHtml(record.personName)}</strong> • Total: ${formatCurrency(record.amount, cur)} • Paid: ${formatCurrency(record.paidAmount, cur)} • Remaining: <strong>${formatCurrency(record.remainingAmount, cur)}</strong>`;
+  const amountInput = document.getElementById('udharPaymentAmountInput');
+  amountInput.value = '';
+  amountInput.max = String(record.remainingAmount);
+  document.getElementById('udharPaymentDateInput').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('udharPaymentMethodInput').value = 'UPI';
+  document.getElementById('udharPaymentNoteInput').value = '';
+  document.getElementById('udharPayFullBtn').onclick = () => {
+    amountInput.value = String(record.remainingAmount);
+  };
+  openModal('udharPaymentModal');
+}
+
+function refreshOpenPersonModal() {
+  if (!state.activeUdharPersonKey) return;
+  const modal = document.getElementById('udharPersonModal');
+  if (modal.classList.contains('hidden')) return;
+  const person = (state.udharPeople || []).find((p) => p.key === state.activeUdharPersonKey);
+  if (!person) {
+    closeModal('udharPersonModal');
+    state.activeUdharPersonKey = null;
+    return;
+  }
+  openUdharPersonModal(state.activeUdharPersonKey);
+}
+
+function openUdharPersonModal(personKey) {
+  const person = (state.udharPeople || []).find((p) => p.key === personKey);
+  if (!person) return;
+
+  state.activeUdharPersonKey = personKey;
+  const cur = person.currency || 'INR';
+  document.getElementById('udharPersonModalTitle').textContent = person.personName;
+  document.getElementById('udharPersonModalSub').textContent =
+    person.netBalance > 0
+      ? `Net Receivable: ${formatCurrency(person.netBalance, cur)} (${person.transactionCount} entries)`
+      : person.netBalance < 0
+        ? `Net Payable: ${formatCurrency(Math.abs(person.netBalance), cur)} (${person.transactionCount} entries)`
+        : `All settled (${person.transactionCount} entries)`;
+
+  const allPayments = [];
+  for (const r of person.transactions) {
+    for (const pay of r.payments || []) {
+      allPayments.push({
+        ...pay,
+        recordId: r._id,
+        recordType: r.type,
+        currency: r.currency || cur,
+      });
+    }
+  }
+  allPayments.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const body = document.getElementById('udharPersonModalBody');
+  body.innerHTML = `
+    <div class="person-summary-grid">
+      <div class="person-stat-box"><span>Total Gave</span><strong>${formatCurrency(person.totalLent, cur)}</strong></div>
+      <div class="person-stat-box"><span>Received</span><strong>${formatCurrency(person.totalReceived, cur)}</strong></div>
+      <div class="person-stat-box"><span>Total Borrowed</span><strong>${formatCurrency(person.totalBorrowed, cur)}</strong></div>
+      <div class="person-stat-box"><span>Repaid</span><strong>${formatCurrency(person.totalRepaid, cur)}</strong></div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+      <h4 style="font-size:0.95rem;">Transactions</h4>
+      <button type="button" class="btn btn-primary btn-sm" id="personAddUdharBtn">+ New Entry for ${escapeHtml(person.personName.split(' ')[0])}</button>
+    </div>
+
+    <div class="udhar-list" style="margin-bottom:18px;">
+      ${person.transactions
+        .map(
+          (r) => `
+        <div class="udhar-card ${r.type === 'lent' ? 'udhar-lent' : 'udhar-borrowed'} ${r.isOverdue ? 'udhar-overdue' : ''} ${r.status === 'settled' ? 'udhar-settled' : ''}" style="padding:12px 14px;">
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div class="udhar-badges" style="margin-top:0;">${getUdharStatusBadges(r)}</div>
+              <div class="udhar-meta" style="margin-top:6px;">
+                <span>Date: ${formatDisplayDate(r.date)}</span>
+                <span>Due: ${r.dueDate ? formatDisplayDate(r.dueDate) : 'None'}</span>
+              </div>
+              ${r.notes ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">${escapeHtml(r.notes)}</div>` : ''}
+            </div>
+            <div class="udhar-amounts">
+              <div class="udhar-amount-main" style="font-size:1.02rem;">${formatCurrency(r.amount, r.currency || cur)}</div>
+              <div class="udhar-amount-sub">Paid ${formatCurrency(r.paidAmount, r.currency || cur)} • Left ${formatCurrency(r.remainingAmount, r.currency || cur)}</div>
+            </div>
+          </div>
+          <div class="udhar-actions" style="padding-top:8px;">
+            ${r.status !== 'settled' ? `<button type="button" class="btn btn-primary btn-sm" data-person-pay="${escapeHtml(r._id)}">+ Pay</button>` : ''}
+            <button type="button" class="btn btn-secondary btn-sm" data-person-edit="${escapeHtml(r._id)}">Edit</button>
+            <button type="button" class="btn btn-danger btn-sm" data-person-del="${escapeHtml(r._id)}">Delete</button>
+          </div>
+        </div>`
+        )
+        .join('')}
+    </div>
+
+    <h4 style="font-size:0.95rem;margin-bottom:6px;">Payment History (${allPayments.length})</h4>
+    ${
+      allPayments.length === 0
+        ? '<p style="font-size:0.84rem;color:var(--text-muted);margin:0;">No payments recorded yet.</p>'
+        : `<div class="payment-history-list">
+            ${allPayments
+              .map(
+                (p) => `
+              <div class="payment-history-item">
+                <div style="min-width:0;">
+                  <div style="font-weight:700;">
+                    ${p.recordType === 'lent' ? 'Received' : 'Repaid'} ${formatCurrency(p.amount, p.currency)}
+                    <span class="badge badge-not_started" style="margin-left:6px;">${escapeHtml(p.method || 'UPI')}</span>
+                  </div>
+                  <div style="font-size:0.76rem;color:var(--text-muted);">
+                    ${formatDisplayDate(p.date)}${p.note ? ` • ${escapeHtml(p.note)}` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm"
+                  data-del-payment="${escapeHtml(p._id)}"
+                  data-del-payment-rec="${escapeHtml(p.recordId)}"
+                  title="Remove payment"
+                >✕</button>
+              </div>`
+              )
+              .join('')}
+          </div>`
+    }
+  `;
+
+  body.querySelector('#personAddUdharBtn').addEventListener('click', () => {
+    openUdharModal(null, person.personName);
+  });
+  body.querySelectorAll('[data-person-pay]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rec = findUdharRecord(btn.dataset.personPay);
+      if (rec) openUdharPaymentModal(rec);
+    });
+  });
+  body.querySelectorAll('[data-person-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rec = findUdharRecord(btn.dataset.personEdit);
+      if (rec) openUdharModal(rec);
+    });
+  });
+  body.querySelectorAll('[data-person-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Delete this transaction and its payment history?')) return;
+      try {
+        await api.deleteUdhar(btn.dataset.personDel);
+        showToast('Udhar entry deleted', 'success');
+        await loadUdhar();
+        refreshOpenPersonModal();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+  body.querySelectorAll('[data-del-payment]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Remove this payment entry? Remaining balance will be recalculated.')) return;
+      try {
+        await api.deleteUdharPayment(btn.dataset.delPaymentRec, btn.dataset.delPayment);
+        showToast('Payment removed', 'success');
+        await loadUdhar();
+        refreshOpenPersonModal();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  openModal('udharPersonModal');
+}
+
+document.getElementById('addUdharBtn').addEventListener('click', () => openUdharModal());
+
+document.querySelectorAll('[data-udhar-kpi]').forEach((card) => {
+  card.addEventListener('click', async () => {
+    const action = card.dataset.udharKpi;
+    document.getElementById('udharSearchInput').value = '';
+    document.getElementById('udharStatusFilter').value = '';
+    if (action === 'receivable') {
+      document.getElementById('udharTypeFilter').value = 'lent';
+      state.udharViewMode = 'list';
+    } else if (action === 'payable') {
+      document.getElementById('udharTypeFilter').value = 'borrowed';
+      state.udharViewMode = 'list';
+    } else if (action === 'received') {
+      document.getElementById('udharTypeFilter').value = 'lent';
+      state.udharViewMode = 'people';
+    } else if (action === 'repaid') {
+      document.getElementById('udharTypeFilter').value = 'borrowed';
+      state.udharViewMode = 'people';
+    }
+    await loadUdhar().catch((e) => showToast(e.message, 'error'));
+    const targetEl =
+      state.udharViewMode === 'people'
+        ? document.getElementById('udharPeopleGrid')
+        : document.getElementById('udharListContainer');
+    targetEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+document.querySelectorAll('[data-udhar-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.udharViewMode = btn.dataset.udharMode;
+    renderUdharView();
+  });
+});
+
+document.getElementById('udharSearchInput').addEventListener('input', () => {
+  loadUdhar().catch((e) => showToast(e.message, 'error'));
+});
+document.getElementById('udharTypeFilter').addEventListener('change', () => {
+  loadUdhar().catch((e) => showToast(e.message, 'error'));
+});
+document.getElementById('udharStatusFilter').addEventListener('change', () => {
+  loadUdhar().catch((e) => showToast(e.message, 'error'));
+});
+
+document.getElementById('udharForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('udharIdInput').value;
+  const dueVal = document.getElementById('udharDueDateInput').value;
+  const payload = {
+    personName: document.getElementById('udharPersonInput').value.trim(),
+    type: document.getElementById('udharTypeInput').value,
+    amount: Number(document.getElementById('udharAmountInput').value),
+    currency: document.getElementById('udharCurrencyInput').value,
+    date: document.getElementById('udharDateInput').value,
+    dueDate: dueVal ? dueVal : null,
+    notes: document.getElementById('udharNotesInput').value.trim(),
+  };
+
+  try {
+    if (id) {
+      await api.updateUdhar(id, payload);
+      showToast('Udhar entry updated!', 'success');
+    } else {
+      await api.createUdhar(payload);
+      showToast('Udhar entry added!', 'success');
+    }
+    closeModal('udharModal');
+    await loadUdhar();
+    refreshOpenPersonModal();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+document.getElementById('udharPaymentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const recordId = document.getElementById('udharPaymentRecordId').value;
+  const payload = {
+    amount: Number(document.getElementById('udharPaymentAmountInput').value),
+    date: document.getElementById('udharPaymentDateInput').value,
+    method: document.getElementById('udharPaymentMethodInput').value,
+    note: document.getElementById('udharPaymentNoteInput').value.trim(),
+  };
+
+  try {
+    await api.addUdharPayment(recordId, payload);
+    closeModal('udharPaymentModal');
+    showToast('Payment recorded!', 'success');
+    await loadUdhar();
+    refreshOpenPersonModal();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
 
 // ==================== MODALS & FORM HANDLERS ====================
 function openGoalModal(goal = null) {

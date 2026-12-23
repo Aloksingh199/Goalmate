@@ -64,6 +64,35 @@ export const api = {
 
   getProgress: () => apiRequest('/api/progress'),
 
+  getExpenses: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+    ).toString();
+    return apiRequest(`/api/expenses${qs ? `?${qs}` : ''}`);
+  },
+  createExpense: (body) =>
+    apiRequest('/api/expenses', { method: 'POST', body: JSON.stringify(body) }),
+  updateExpense: (id, body) =>
+    apiRequest(`/api/expenses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteExpense: (id) => apiRequest(`/api/expenses/${id}`, { method: 'DELETE' }),
+  setExpenseBudget: (body) =>
+    apiRequest('/api/expenses/budget', { method: 'PUT', body: JSON.stringify(body) }),
+
+  getUdhar: (params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+    ).toString();
+    return apiRequest(`/api/udhar${qs ? `?${qs}` : ''}`);
+  },
+  createUdhar: (body) => apiRequest('/api/udhar', { method: 'POST', body: JSON.stringify(body) }),
+  updateUdhar: (id, body) =>
+    apiRequest(`/api/udhar/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteUdhar: (id) => apiRequest(`/api/udhar/${id}`, { method: 'DELETE' }),
+  addUdharPayment: (id, body) =>
+    apiRequest(`/api/udhar/${id}/payments`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteUdharPayment: (id, paymentId) =>
+    apiRequest(`/api/udhar/${id}/payments/${paymentId}`, { method: 'DELETE' }),
+
   getReminders: () => apiRequest('/api/reminders'),
   createReminder: (body) =>
     apiRequest('/api/reminders', { method: 'POST', body: JSON.stringify(body) }),
