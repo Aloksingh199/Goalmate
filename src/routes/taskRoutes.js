@@ -20,7 +20,7 @@ const createTaskSchema = z.object({
   goalId: optionalObjectId,
   title: z.string().trim().min(1, 'Task title is required').max(160),
   description: z.string().trim().max(1000).optional().default(''),
-  dueDate: z.coerce.date({ invalid_type_error: 'Valid due date is required' }),
+  dueDate: z.coerce.date({ error: 'Valid due date is required' }),
   isCompleted: z.boolean().optional().default(false),
 });
 
@@ -28,7 +28,7 @@ const updateTaskSchema = z.object({
   goalId: optionalObjectId,
   title: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(1000).optional(),
-  dueDate: z.coerce.date({ invalid_type_error: 'Valid due date is required' }).optional(),
+  dueDate: z.coerce.date({ error: 'Valid due date is required' }).optional(),
   isCompleted: z.boolean().optional(),
 });
 

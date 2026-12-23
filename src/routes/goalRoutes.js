@@ -14,7 +14,7 @@ const createGoalSchema = z.object({
   description: z.string().trim().max(1500).optional().default(''),
   category: z.enum(GOAL_CATEGORIES).optional().default('Personal'),
   priority: z.enum(GOAL_PRIORITIES).optional().default('medium'),
-  deadline: z.coerce.date({ invalid_type_error: 'Valid deadline date is required' }),
+  deadline: z.coerce.date({ error: 'Valid deadline date is required' }),
   progress: z.number().min(0).max(100).optional().default(0),
   status: z.enum(GOAL_STATUSES).optional().default('not_started'),
 });
@@ -24,7 +24,7 @@ const updateGoalSchema = z.object({
   description: z.string().trim().max(1500).optional(),
   category: z.enum(GOAL_CATEGORIES).optional(),
   priority: z.enum(GOAL_PRIORITIES).optional(),
-  deadline: z.coerce.date({ invalid_type_error: 'Valid deadline date is required' }).optional(),
+  deadline: z.coerce.date({ error: 'Valid deadline date is required' }).optional(),
   progress: z.number().min(0).max(100).optional(),
   status: z.enum(GOAL_STATUSES).optional(),
 });

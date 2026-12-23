@@ -40,7 +40,7 @@ async function syncGoalProgress(userId, goalId) {
         updatedAt: new Date(),
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   return { goal, progress: progressDoc };
@@ -67,7 +67,7 @@ async function syncManualGoalProgress(userId, goal) {
         updatedAt: new Date(),
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 }
 

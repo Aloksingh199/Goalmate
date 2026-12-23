@@ -10,7 +10,7 @@ const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const createReminderSchema = z.object({
   title: z.string().trim().min(1, 'Reminder title is required').max(160),
   message: z.string().trim().min(1, 'Reminder message is required').max(500),
-  reminderDate: z.coerce.date({ invalid_type_error: 'Valid reminder date is required' }),
+  reminderDate: z.coerce.date({ error: 'Valid reminder date is required' }),
   reminderTime: z.string().trim().regex(timeRegex, 'Time must be in HH:mm 24-hour format'),
   isActive: z.boolean().optional().default(true),
 });
@@ -18,7 +18,7 @@ const createReminderSchema = z.object({
 const updateReminderSchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
   message: z.string().trim().min(1).max(500).optional(),
-  reminderDate: z.coerce.date({ invalid_type_error: 'Valid reminder date is required' }).optional(),
+  reminderDate: z.coerce.date({ error: 'Valid reminder date is required' }).optional(),
   reminderTime: z.string().trim().regex(timeRegex, 'Time must be in HH:mm 24-hour format').optional(),
   isActive: z.boolean().optional(),
 });
@@ -56,7 +56,7 @@ router.put('/:id', validateObjectId('id'), validateBody(updateReminderSchema), a
     const reminder = await Reminder.findOneAndUpdate(
       { _id: req.params.id, userId: req.user._id },
       { $set: req.validatedBody },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
     if (!reminder) {
       return res.status(404).json({ error: 'Reminder not found', code: 'REMINDER_NOT_FOUND' });
@@ -86,7 +86,7 @@ router.patch('/:id/notified', validateObjectId('id'), async (req, res, next) => 
     const reminder = await Reminder.findOneAndUpdate(
       { _id: req.params.id, userId: req.user._id },
       { $set: { lastNotifiedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!reminder) {
       return res.status(404).json({ error: 'Reminder not found', code: 'REMINDER_NOT_FOUND' });

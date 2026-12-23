@@ -40,7 +40,7 @@ router.put('/me', validateBody(updateProfileSchema), async (req, res, next) => {
     const user = await User.findByIdAndUpdate(
       req.user._id,
       { $set: updates },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
     res.json({ user });
   } catch (err) {
