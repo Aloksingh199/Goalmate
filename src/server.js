@@ -19,8 +19,8 @@ async function startServer() {
   }
 
   const app = createApp();
-  app.listen(env.port, () => {
-    console.log(`[GoalMate] Server running at http://localhost:${env.port}`);
+  app.listen(env.port, '0.0.0.0', () => {
+    console.log(`[GoalMate] Server running on port ${env.port}`);
   });
 }
 

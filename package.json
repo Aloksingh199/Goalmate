@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "GoalMate – AI-Powered Goal Tracking & Motivation Platform (Dream It. Plan It. Achieve It.)",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",

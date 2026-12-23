@@ -112,23 +112,29 @@ function isSecureRequest(req) {
   return Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
 }
 
-function setSessionCookie(res, req, token, expiresAt) {
-  res.cookie(SESSION_COOKIE_NAME, token, {
+function getCookieOptions(req, expiresAt) {
+  const sameSiteEnv = (process.env.COOKIE_SAME_SITE || 'lax').toLowerCase();
+  const sameSite = ['lax', 'strict', 'none'].includes(sameSiteEnv) ? sameSiteEnv : 'lax';
+  const secure = sameSite === 'none' ? true : isSecureRequest(req);
+
+  const opts = {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: isSecureRequest(req),
-    expires: expiresAt,
+    sameSite,
+    secure,
     path: '/',
-  });
+  };
+  if (expiresAt) {
+    opts.expires = expiresAt;
+  }
+  return opts;
+}
+
+function setSessionCookie(res, req, token, expiresAt) {
+  res.cookie(SESSION_COOKIE_NAME, token, getCookieOptions(req, expiresAt));
 }
 
 function clearSessionCookie(res, req) {
-  res.clearCookie(SESSION_COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isSecureRequest(req),
-    path: '/',
-  });
+  res.clearCookie(SESSION_COOKIE_NAME, getCookieOptions(req));
 }
 
 module.exports = {

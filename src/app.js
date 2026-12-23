@@ -46,9 +46,16 @@ function createApp(options = {}) {
     })
   );
 
+  const allowedOrigins = env.clientOrigin
+    ? env.clientOrigin
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+    : [];
+
   app.use(
     cors({
-      origin: env.clientOrigin || true,
+      origin: allowedOrigins.length > 0 ? allowedOrigins : true,
       credentials: true,
     })
   );
